@@ -19,7 +19,11 @@ test_backup_shared_staging_and_timeout() {
     cat > "$tdir/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$MOCK_CURL_LOG"
-printf '{}\n200\n'
+if [[ "$*" == *"/operations/list"* ]]; then
+    printf '{"list":[{"Name":"aria2.conf.sanitized"}]}\n200\n'
+else
+    printf '{}\n200\n'
+fi
 EOF
     chmod +x "$tdir/bin/curl"
 
@@ -48,7 +52,15 @@ EOF
         fail "backup.sh stages under BACKUP_STAGING_ROOT" "unexpected srcFs in: $args"
         return
     fi
-    pass "backup.sh stages under shared path and sets curl timeouts"
+    if ! grep -q 'chown -R' "$REPO_ROOT/script/backup.sh"; then
+        fail "backup.sh chowns staging dir to PUID:PGID for non-root rclone" "missing chown -R in script/backup.sh"
+        return
+    fi
+    if [[ "$args" != *"/operations/list"* ]]; then
+        fail "backup.sh verifies uploaded files exist on remote" "missing /operations/list check"
+        return
+    fi
+    pass "backup.sh stages under shared path, chowns for rclone, sets timeouts, and verifies upload"
 }
 
 # --- Test 2: script/core DELETE_TORRENT_FILES handles multiple files and spaces ---
