@@ -1174,6 +1174,208 @@
         ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
         ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
 
+        /* ========== OPS SUITE ADDITIONS ========== */
+        .disk-guard-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px 12px;
+            padding: 10px 14px;
+            border-radius: var(--radius);
+            background: var(--warn-soft);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            color: #fde68a;
+            font-size: 12.5px;
+        }
+        .disk-guard-banner.visible { display: flex; flex-wrap: wrap; }
+        #diskGuardText { flex: 1 1 220px; min-width: 0; }
+        .btn-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            margin-left: 5px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 600;
+            background: var(--danger);
+            color: #fff;
+            flex-shrink: 0;
+        }
+        .btn-badge.warn { background: var(--warn); color: #09090b; }
+        .btn-badge:empty { display: none; }
+        .maint-strip {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px 12px;
+            flex-wrap: wrap;
+        }
+        .maint-statuses {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 12px;
+            min-width: 0;
+        }
+        .maint-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            max-width: 100%;
+            min-width: 0;
+        }
+        .maint-pill > span:last-child {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .maint-pill .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--text-dim);
+            flex-shrink: 0;
+        }
+        .maint-pill.ok .dot { background: var(--ok); }
+        .maint-pill.err .dot { background: var(--danger); }
+        .maint-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .ops-item {
+            background: var(--surface-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+        }
+        .ops-item-hdr {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text);
+            min-width: 0;
+        }
+        .ops-item-hdr > span:first-child {
+            flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        .ops-item-hdr > span:last-child {
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .ops-item-meta {
+            font-size: 11px;
+            color: var(--text-dim);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+        .ops-item-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+        .ops-item-actions .select {
+            flex: 1 1 160px;
+            width: auto;
+            min-width: 0;
+            max-width: 100%;
+        }
+        .ops-add-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ops-add-row .input {
+            flex: 1;
+            min-width: 0;
+        }
+        .ops-add-row .btn {
+            flex-shrink: 0;
+        }
+        .ops-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 4px;
+        }
+        .ops-toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .ops-filter-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .ops-filter-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            min-width: 0;
+        }
+        .ops-select {
+            width: auto;
+            min-width: 0;
+            max-width: 100%;
+        }
+        .ops-kpi-row {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .ops-kpi {
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 8px 10px;
+            min-width: 0;
+        }
+        .ops-kpi .lbl { font-size: 10.5px; color: var(--text-dim); }
+        .ops-kpi .val { font-size: 14px; font-weight: 600; color: var(--text); margin-top: 2px; overflow-wrap: anywhere; }
+        .quota-section {
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .quota-bar-warn { background: var(--danger) !important; }
+        .drawer.wide { width: min(560px, 100vw); }
+
         /* ========== RESPONSIVE ========== */
         @media (max-width: 1200px) {
             .vitals-grid {
@@ -1184,6 +1386,16 @@
             }
             .workspace {
                 grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr);
+            }
+        }
+
+        @media (max-width: 1120px) and (min-width: 641px) {
+            .header-actions {
+                flex: 1 0 100%;
+                justify-content: flex-start;
+            }
+            #conn-status {
+                margin-left: auto;
             }
         }
 
@@ -1215,20 +1427,6 @@
             }
         }
 
-        @media (max-width: 960px) and (min-width: 641px) {
-            .header-actions {
-                flex: 1 0 100%;
-                justify-content: flex-start;
-            }
-            #conn-status {
-                margin-left: auto;
-            }
-            .theme-popover {
-                left: 0;
-                right: auto;
-            }
-        }
-
         @media (max-width: 768px) {
             .theme-popover {
                 position: fixed;
@@ -1253,34 +1451,39 @@
                 padding: 12px 13px;
             }
             .header {
-                display: flex;
-                flex-wrap: wrap;
+                display: grid;
+                grid-template-columns: repeat(6, minmax(0, 1fr));
                 align-items: center;
-                gap: 8px;
+                gap: 7px 6px;
                 padding: 10px 12px;
             }
             .header-actions {
                 display: contents;
             }
             .brand {
-                order: 0;
+                grid-column: 1 / 4;
+                grid-row: 1;
+                min-width: 0;
             }
             .brand-path {
                 display: none;
             }
             #conn-status {
-                order: 1;
-                margin-left: auto;
+                grid-column: 4 / 7;
+                grid-row: 1;
+                justify-self: end;
+                margin-left: 0;
             }
             .service-group {
-                order: 2;
-                flex: 1 0 100%;
+                grid-column: 1 / -1;
+                grid-row: 2;
                 flex-wrap: nowrap;
                 gap: 5px;
                 overflow-x: auto;
                 scrollbar-width: none;
                 -webkit-overflow-scrolling: touch;
                 padding-bottom: 2px;
+                min-width: 0;
             }
             .service-group::-webkit-scrollbar {
                 display: none;
@@ -1291,15 +1494,73 @@
                 padding: 5px 8px;
                 font-size: 11.5px;
             }
+            #opsTasksBtn {
+                grid-column: 1 / 3;
+                grid-row: 3;
+                width: 100%;
+            }
+            #opsQueueBtn {
+                grid-column: 3 / 5;
+                grid-row: 3;
+                width: 100%;
+            }
+            #opsHistoryBtn {
+                grid-column: 5 / 7;
+                grid-row: 3;
+                width: 100%;
+            }
             #cloudMgrBtn {
-                order: 3;
-                flex: 1;
+                grid-column: 1 / 4;
+                grid-row: 4;
+                width: 100%;
             }
             .theme-wrap {
-                order: 4;
-                flex: 1;
+                grid-column: 4 / 7;
+                grid-row: 4;
+                width: 100%;
             }
             #themeSwitcherBtn {
+                width: 100%;
+            }
+            .header .btn {
+                padding: 6px 8px;
+                gap: 3px;
+            }
+            .header .btn-badge {
+                margin-left: 2px;
+            }
+            .disk-guard-banner {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+                padding: 10px 12px;
+            }
+            #diskGuardText {
+                flex: 0 0 auto;
+            }
+            .disk-guard-banner .btn {
+                width: 100%;
+            }
+            .maint-strip {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+            .maint-statuses {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 6px;
+            }
+            .maint-pill {
+                width: 100%;
+            }
+            .maint-actions {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                width: 100%;
+            }
+            .maint-actions .btn {
                 width: 100%;
             }
             .vitals-grid {
@@ -1353,7 +1614,8 @@
             .log-line {
                 font-size: 11px;
             }
-            .drawer {
+            .drawer,
+            .drawer.wide {
                 width: 100%;
                 border-left: none;
             }
@@ -1374,11 +1636,78 @@
             .dest-actions {
                 justify-content: flex-end;
             }
+            .ops-add-row .btn {
+                padding: 6px 14px;
+            }
+            .ops-toolbar {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+            .ops-toolbar .segmented {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                width: 100%;
+            }
+            .ops-toolbar-actions {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                width: 100%;
+            }
+            .ops-filter-row {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+            .ops-filter-group {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px;
+                width: 100%;
+            }
+            .ops-filter-row .ops-select,
+            .ops-filter-row > .btn {
+                width: 100%;
+            }
+            .ops-item-actions .select {
+                flex: 1 1 100%;
+                width: 100%;
+            }
+            .ops-item-actions > .btn {
+                flex: 1 1 auto;
+            }
             .toast-stack {
                 left: max(12px, env(safe-area-inset-left));
                 right: max(12px, env(safe-area-inset-right));
                 bottom: max(12px, env(safe-area-inset-bottom));
                 max-width: none;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .header .btn {
+                padding: 6px 5px;
+                font-size: 11.5px;
+            }
+            .header .btn-badge {
+                min-width: 16px;
+                height: 16px;
+                padding: 0 4px;
+                margin-left: 1px;
+                font-size: 9.5px;
+            }
+            .maint-actions {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .ops-kpi-row {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .ops-kpi-row > .ops-kpi:last-child {
+                grid-column: span 2;
+            }
+            .ops-filter-group {
+                grid-template-columns: minmax(0, 1fr);
             }
         }
 
@@ -1393,6 +1722,19 @@
                 grid-column: span 1;
             }
             .tracker-actions {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .ops-kpi-row {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .ops-kpi-row > .ops-kpi:last-child {
+                grid-column: span 1;
+            }
+            .ops-add-row {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .ops-toolbar-actions {
                 grid-template-columns: minmax(0, 1fr);
             }
         }
@@ -1411,6 +1753,13 @@
             .drawer-hdr {
                 padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px 14px;
             }
+            .drawer-tabs {
+                padding-top: 4px;
+            }
+            .drawer-body {
+                padding-top: 10px;
+                padding-bottom: max(12px, env(safe-area-inset-bottom));
+            }
         }
 
         @media (pointer: coarse) {
@@ -1421,6 +1770,9 @@
                 min-height: 36px;
                 padding-left: 10px;
                 padding-right: 10px;
+            }
+            .input, .select {
+                min-height: 40px;
             }
             .input, .select, .textarea {
                 font-size: 16px;
@@ -1434,132 +1786,6 @@
                 transition-duration: 0.01ms !important;
             }
         }
-        /* ========== OPS SUITE ADDITIONS ========== */
-        .disk-guard-banner {
-            display: none;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 10px 14px;
-            margin-bottom: 14px;
-            border-radius: var(--radius);
-            background: var(--warn-soft);
-            border: 1px solid rgba(245, 158, 11, 0.35);
-            color: #fde68a;
-            font-size: 12.5px;
-        }
-        .disk-guard-banner.visible { display: flex; flex-wrap: wrap; }
-        .btn-badge {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 18px;
-            height: 18px;
-            padding: 0 5px;
-            margin-left: 5px;
-            border-radius: 999px;
-            font-size: 10px;
-            font-weight: 600;
-            background: var(--danger);
-            color: #fff;
-        }
-        .btn-badge.warn { background: var(--warn); color: #09090b; }
-        .btn-badge:empty { display: none; }
-        .maint-strip {
-            margin-top: 14px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            flex-wrap: wrap;
-        }
-        .maint-statuses {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-            font-size: 12px;
-        }
-        .maint-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 10px;
-            border-radius: 999px;
-            background: var(--surface-inset);
-            border: 1px solid var(--border);
-            color: var(--text-muted);
-        }
-        .maint-pill .dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: var(--text-dim);
-        }
-        .maint-pill.ok .dot { background: var(--ok); }
-        .maint-pill.err .dot { background: var(--danger); }
-        .maint-actions {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-        .ops-item {
-            background: var(--surface-elevated);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            padding: 10px;
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-        .ops-item-hdr {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            font-size: 12.5px;
-            font-weight: 500;
-            color: var(--text);
-            word-break: break-all;
-        }
-        .ops-item-meta {
-            font-size: 11px;
-            color: var(--text-dim);
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-        .ops-item-actions {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex-wrap: wrap;
-        }
-        .ops-kpi-row {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 8px;
-            margin-bottom: 10px;
-        }
-        .ops-kpi {
-            background: var(--surface-inset);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            padding: 8px 10px;
-        }
-        .ops-kpi .lbl { font-size: 10.5px; color: var(--text-dim); }
-        .ops-kpi .val { font-size: 14px; font-weight: 600; color: var(--text); margin-top: 2px; }
-        .quota-section {
-            margin-top: 14px;
-            padding-top: 12px;
-            border-top: 1px solid var(--border);
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-        .quota-bar-warn { background: var(--danger) !important; }
-        .drawer.wide { width: min(560px, 100vw); }
     </style>
 </head>
 <body>
@@ -1907,17 +2133,17 @@
         <div class="drawer-body">
             <!-- TASKS TAB -->
             <div class="tab-pane active" id="opsTabTasks" role="tabpanel">
-                <div style="display:flex; gap:6px;">
-                    <input type="text" class="input mono" id="addTaskUriInput" placeholder="https://… or magnet:?xt=…" autocomplete="off" style="flex:1;" />
+                <div class="ops-add-row">
+                    <input type="text" class="input mono" id="addTaskUriInput" placeholder="https://… or magnet:?xt=…" autocomplete="off" />
                     <button type="button" class="btn btn-accent btn-sm" id="addTaskBtn">Add</button>
                 </div>
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                <div class="ops-toolbar">
                     <div class="segmented" role="group" aria-label="Task status filter">
                         <button type="button" class="seg-btn active" data-task-view="active">Active</button>
                         <button type="button" class="seg-btn" data-task-view="waiting">Waiting</button>
                         <button type="button" class="seg-btn" data-task-view="stopped">Stopped</button>
                     </div>
-                    <div style="display:flex; gap:6px;">
+                    <div class="ops-toolbar-actions">
                         <button type="button" class="btn btn-sm" id="pauseAllTasksBtn">Pause All</button>
                         <button type="button" class="btn btn-sm" id="resumeAllTasksBtn">Resume All</button>
                     </div>
@@ -1942,14 +2168,14 @@
                     <div class="ops-kpi"><div class="lbl">All Time</div><div class="val mono tnums" id="histAll">0 MB</div></div>
                 </div>
                 <div id="histRemotes" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;"></div>
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <select class="select" id="histStatusFilter" style="width:auto;">
+                <div class="ops-filter-row">
+                    <div class="ops-filter-group">
+                        <select class="select ops-select" id="histStatusFilter">
                             <option value="all">All statuses</option>
                             <option value="success">Success</option>
                             <option value="failed">Failed</option>
                         </select>
-                        <select class="select" id="histDestFilter" style="width:auto;">
+                        <select class="select ops-select" id="histDestFilter">
                             <option value="">All remotes</option>
                         </select>
                     </div>
@@ -2832,16 +3058,29 @@
             }
         }
 
-        function openCloudDrawer(tab = 'destinations') {
+        function closeThemePanel() {
             if (themePanel) {
                 themePanel.classList.remove('open');
                 themeBtn?.setAttribute('aria-expanded', 'false');
             }
+        }
+
+        function syncDrawerScrollLock() {
+            const hasOpenDrawer = Boolean(
+                cloudDrawer?.classList.contains('open') ||
+                opsDrawer?.classList.contains('open')
+            );
+            document.documentElement.classList.toggle('drawer-open', hasOpenDrawer);
+            document.body.classList.toggle('drawer-open', hasOpenDrawer);
+        }
+
+        function openCloudDrawer(tab = 'destinations') {
+            closeThemePanel();
+            closeOpsDrawer();
             cloudDrawer?.classList.add('open');
             cloudDrawer?.setAttribute('aria-hidden', 'false');
             cloudBackdrop?.classList.add('open');
-            document.documentElement.classList.add('drawer-open');
-            document.body.classList.add('drawer-open');
+            syncDrawerScrollLock();
             switchCloudTab(tab);
             loadCloudDestinations();
             loadCloudRemotes();
@@ -2851,8 +3090,7 @@
             cloudDrawer?.classList.remove('open');
             cloudDrawer?.setAttribute('aria-hidden', 'true');
             cloudBackdrop?.classList.remove('open');
-            document.documentElement.classList.remove('drawer-open');
-            document.body.classList.remove('drawer-open');
+            syncDrawerScrollLock();
         }
 
         async function loadCloudRemotes() {
@@ -3027,8 +3265,8 @@
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 closeCloudDrawer();
-                themePanel?.classList.remove('open');
-                themeBtn?.setAttribute('aria-expanded', 'false');
+                closeOpsDrawer();
+                closeThemePanel();
             }
         });
 
@@ -3155,9 +3393,12 @@
         }
 
         function openOpsDrawer(tab = 'tasks') {
+            closeThemePanel();
+            closeCloudDrawer();
             opsDrawer?.classList.add('open');
             opsDrawer?.setAttribute('aria-hidden', 'false');
             opsBackdrop?.classList.add('open');
+            syncDrawerScrollLock();
             switchOpsTab(tab);
         }
 
@@ -3165,6 +3406,7 @@
             opsDrawer?.classList.remove('open');
             opsDrawer?.setAttribute('aria-hidden', 'true');
             opsBackdrop?.classList.remove('open');
+            syncDrawerScrollLock();
         }
 
         document.getElementById('opsTasksBtn')?.addEventListener('click', () => openOpsDrawer('tasks'));
@@ -3370,8 +3612,7 @@
 
                     if (cachedDestinations.length > 0) {
                         const sel = document.createElement('select');
-                        sel.className = 'select';
-                        sel.style.width = 'auto';
+                        sel.className = 'select ops-select';
                         cachedDestinations.forEach((d) => {
                             const opt = document.createElement('option');
                             opt.value = d.id;
