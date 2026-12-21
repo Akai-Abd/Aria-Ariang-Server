@@ -6,7 +6,7 @@
 
 ### **Self-Hosted Download Station with Multi-Cloud Sync**
 
-[![Release](https://img.shields.io/badge/Release-v1.2.2-22c55e?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.2.2)
+[![Release](https://img.shields.io/badge/Release-v1.2.3-22c55e?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.2.3)
 [![MIT License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-Images-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/u/baba2580)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
@@ -319,7 +319,7 @@ docker compose -f docker-compose.yml up -d --remove-orphans
 
 Downloads, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser.db` live on local bind mounts and are preserved across updates.
 
-To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.2.2`).
+To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.2.3`).
 
 ---
 
