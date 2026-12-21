@@ -41,3 +41,6 @@ aria2/rclone
 # Wiki temporary folders
 wiki/
 repo-wiki/
+
+# Superpowers local scratch & mockups
+.superpowers/
