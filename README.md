@@ -23,7 +23,7 @@
 
 [![Platform](https://img.shields.io/badge/Platform-amd64%20%7C%20arm64-0db7ed?style=flat-square&logo=docker&logoColor=white)](https://hub.docker.com/u/baba2580)
 [![Dashboard](https://img.shields.io/badge/Dashboard-Node.js%20%2B%20Socket.IO-339933?style=flat-square&logo=node.js&logoColor=white)](dashboard/README.md)
-[![Rclone](https://img.shields.io/badge/Cloud%20Sync-Rclone%201.73-3b82f6?style=flat-square&logo=rclone&logoColor=white)](https://rclone.org/)
+[![Rclone](https://img.shields.io/badge/Cloud%20Sync-Rclone%201.76.1-3b82f6?style=flat-square&logo=rclone&logoColor=white)](https://rclone.org/)
 [![TLS](https://img.shields.io/badge/Edge%20Security-Cloudflare%20Origin%20CA%20%2B%20mTLS-F38020?style=flat-square&logo=cloudflare&logoColor=white)](#security-architecture)
 
 </div>
@@ -68,7 +68,7 @@ HTTP, HTTPS, FTP, SFTP, BitTorrent, and Magnet links managed through **AriaNg** 
 <td width="50%">
 
 ### Resilient Multi-Cloud Sync
-Automatic post-download uploads to OneDrive, Google Drive, Dropbox, MEGA, S3, and 70+ providers via **Rclone 1.73** with `flock` locking, retry backoff, and safe cleanup (local files are deleted **only** when every enabled destination succeeds).
+Automatic post-download uploads to OneDrive, Google Drive, Dropbox, MEGA, S3, and 70+ providers via **Rclone 1.76.1** with `flock` locking, retry backoff, configurable `curl` timeouts, post-upload `.torrent` metadata cleanup, and safe cleanup (local files are deleted **only** when every enabled destination succeeds).
 
 </td>
 </tr>
@@ -108,35 +108,35 @@ Built-in `crond` (s6 service inside `aria2-pro`) refreshes BitTorrent trackers d
 ## Architecture
 
 ```
-                     ┌────────────────────────────────────────┐
-                     │          Cloudflare Edge               │
-                     │  Access Auth (UI) · Bypass (/jsonrpc)  │
-                     │       Origin CA TLS + AOP mTLS         │
-                     └───────────────────┬────────────────────┘
-                                         │ :80 (→301 HTTPS)  :443 (HTTPS/HTTP2)
-┌────────────────────────────────────────▼────────────────────────────────────┐
-│                          nginx-proxy (alpine)                               │
-│         Security headers · gzip · client_max_body_size 10G                  │
-├────────┬──────────┬───────────┬─────────────┬──────────────┬────────────────┤
-│   /    │ /jsonrpc │ /download │  /portainer │    /live     │    /rclone     │
-│        │          │           │ (+/locales) │ (+/socket.io)│                │
-│ AriaNg │  Aria2   │FileBrowser│  Portainer  │ Nexly Live   │ Rclone Web GUI │
-│ (SPA)  │   RPC    │    :80    │    :9000    │    :3000     │     :5572      │
-└────────┴────┬─────┴─────┬─────┴─────────────┴──────┬───────┴────────┬───────┘
-              │           │                          │                │
-         ┌────▼────┐      │                          │           ┌────▼────┐
-         │aria2-pro│      └──────────┐    ┌──────────┘           │ rclone  │
-         │  :6800  │                 │    │                      │  1.73   │
-         │ (+crond)├────────────────►│    │◄────────────────────►│  :5572  │
-         └────┬────┘                 ▼    ▼                      └────┬────┘
-              │               ┌──────────────────┐                    │
-              └──────────────►│   ./downloads    │                    │
-                              └──────────────────┘                    │
-                                                          ┌───────────▼───────────┐
-                                                          │    Cloud Providers    │
-                                                          │ OneDrive · GDrive · S3│
-                                                          │ Dropbox · MEGA · +70  │
-                                                          └───────────────────────┘
+                     ┌──────────────────────────────────────────────┐
+                     │              Cloudflare Edge                 │
+                     │ Access Auth (UI) · Bypass (/jsonrpc)         │
+                     │ Wildcard Origin CA TLS (*.domain) + AOP mTLS │
+                     └───────────────────────┬──────────────────────┘
+                                             │ :80 (→301 HTTPS)  :443 (HTTPS/HTTP2)
+┌────────────────────────────────────────────▼─────────────────────────────────────────┐
+│                              nginx-proxy (alpine)                                    │
+│             Security headers · gzip · client_max_body_size 10G                       │
+├────────┬──────────┬──────────────┬─────────────┬──────────────┬──────────────────────┤
+│   /    │ /jsonrpc │  /download   │  /portainer │    /live     │   rclone.<domain>    │
+│        │          │              │ (+/locales) │ (+/socket.io)│  / → :5580 (GUI)     │
+│ AriaNg │  Aria2   │ FileBrowser  │  Portainer  │ Nexly Live   │  /rclone-api → :5572 │
+│ (SPA)  │   RPC    │ Quantum :80  │    :9000    │    :3000     │  (/rclone/ → 301)    │
+└────────┴────┬─────┴──────┬───────┴─────────────┴──────┬───────┴──────────┬───────────┘
+              │            │                            │                  │
+         ┌────▼────┐       │                            │             ┌────▼────┐
+         │aria2-pro│       └────────────┐   ┌───────────┘             │ rclone  │
+         │  :6800  │                    │   │                         │  1.76.1 │
+         │ (+crond)├───────────────────►│   │◄───────────────────────►│:5580/72 │
+         └────┬────┘                    ▼   ▼                         └────┬────┘
+              │                  ┌──────────────────┐                      │
+              └─────────────────►│   ./downloads    │                      │
+                                 └──────────────────┘                      │
+                                                               ┌───────────▼───────────┐
+                                                               │    Cloud Providers    │
+                                                               │ OneDrive · GDrive · S3│
+                                                               │ Dropbox · MEGA · +70  │
+                                                               └───────────────────────┘
 ```
 
 All 6 services run on the isolated `aria2-net` Docker bridge network. Only ports `80` and `443` are published by default (inbound BitTorrent/DHT port `6888` TCP/UDP is commented out in `docker-compose.yml`).
@@ -174,9 +174,9 @@ All HTTP requests on port `80` redirect permanently (`301`) to HTTPS on port `44
 | **Aria2 RPC** | `/jsonrpc` | Access Bypass + `RPC_SECRET` | HTTP/WebSocket JSON-RPC endpoint for remote clients |
 | **Nexly Live Dashboard** | `/live/` | Cloudflare Access | Real-time metrics, logs, tracker health & cloud manager |
 | **Socket.IO** | `/socket.io/` | Cloudflare Access | Live event stream for Nexly Live |
-| **FileBrowser** | `/download/` | Cloudflare Access + FileBrowser | Browse, upload (up to `10G`), and download files |
+| **FileBrowser Quantum** | `/download/` | Cloudflare Access + FileBrowser | Browse, upload (up to `10G`), and download files |
 | **Portainer CE** | `/portainer/` | Cloudflare Access + Portainer | Docker stack management (`/locales/` proxied for i18next) |
-| **Rclone Web GUI** | `/rclone/` | Cloudflare Access + Rclone RC | Classic Web GUI for managing cloud remotes |
+| **Rclone Web GUI** | `https://rclone.<domain>/` | Cloudflare Access + Rclone RC | `rclone gui` SPA on `:5580` (`/rclone-api/` → `:5572`; `/rclone/` redirects here with `?url=` pre-filled) |
 
 ---
 
@@ -217,7 +217,7 @@ curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/de
 git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
 cd Aria-Ariang-Server
 
-# 2. Initialize directories, .env (with random secrets), aria2.conf, FileBrowser DB, and permissions
+# 2. Initialize directories, .env (with random secrets), aria2.conf, FileBrowser Quantum config, and permissions
 chmod +x setup.sh check.sh deploy.sh
 ./setup.sh
 
@@ -268,22 +268,23 @@ DOMAIN=your.domain.com
 # RCLONE_TRANSFERS=2
 # RCLONE_BUFFER_SIZE=16M
 # RCLONE_CHECKERS=4
+# RCLONE_DRIVE_UPLOAD_CUTOFF=1000T  # Supported in docker-compose.yml (default: 1000T)
 
 # Optional: Explicit backup destination (defaults to first enabled remote + :Aria2Backups)
 # BACKUP_DEST=gdrive:Aria2Backups
 ```
 
 > [!WARNING]
-> `setup.sh` refuses to continue if `RPC_SECRET`, `RCLONE_PASS`, or `FB_PASS` are empty or left as `changeme`. FileBrowser is initialized with `--minimumPasswordLength 10`.
+> `setup.sh` refuses to continue if `RPC_SECRET`, `RCLONE_PASS`, or `FB_PASS` are empty or left as `changeme`. FileBrowser Quantum is seeded with `minLength: 10`, `signup: false`, and your admin credentials in `filebrowser-data/config.yaml`.
 
 ### Step 2 — Set Up TLS Certificates & Origin Auth
 
-Update `server_name` in `aria2-nginx.conf` to match your domain, then place your TLS files under `certs/`:
+Update `server_name` in `aria2-nginx.conf` to match both `<domain>` and `rclone.<domain>`, then place your TLS files under `certs/`:
 
 - **Recommended (Cloudflare proxied — matches default `aria2-nginx.conf`):**
-  1. Generate a **Cloudflare Origin CA** certificate and save to `certs/aria2.pem` and `certs/aria2.key` (`chmod 600 certs/aria2.key`).
+  1. Generate a **wildcard Cloudflare Origin CA** certificate (`<domain>` and `*.<domain>`) and save to `certs/aria2.pem` and `certs/aria2.key` (`chmod 600 certs/aria2.key`).
   2. Download Cloudflare's **Authenticated Origin Pulls** CA certificate to `certs/authenticated_origin_pull_ca.pem` and enable **Authenticated Origin Pulls** in Cloudflare SSL/TLS → Origin Server.
-  3. Create a **Cloudflare Access** application protecting your domain, plus a Bypass policy for `/jsonrpc` (which enforces Aria2's `RPC_SECRET`).
+  3. Create a **Cloudflare Access** application protecting both `<domain>` and `rclone.<domain>`, plus a Bypass policy for `/jsonrpc` (which enforces Aria2's `RPC_SECRET`).
 - **Without Cloudflare (direct access):**
   1. Use Let's Encrypt / self-signed certificates in `certs/aria2.pem` and `certs/aria2.key` (or mount Certbot certs).
   2. Remove/comment `ssl_client_certificate` and `ssl_verify_client on;` in `aria2-nginx.conf`.
@@ -461,7 +462,7 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 
 | Task | Trigger / Schedule | Behavior |
 | :--- | :--- | :--- |
-| **Multi-Cloud Upload** | `on-download-complete` (`script/upload.sh`) | Acquires `flock` (2h wait cap), waits `15s` for stability, skips if `.aria2` control files remain, uses `sync/copy` (dirs) or `operations/copyfile` (files) with 5 start retries (`5s`→`120s` backoff), polls every `2s` up to `4h` (aborts after 5 consecutive failures), and retries full uploads up to 3 times (`60s`/`120s` backoff). Rotates `upload.log` at 1 MB (keeps `.1`/`.2`/`.3` via `copytruncate`). Deletes local files **only** when all enabled destinations succeed. |
+| **Multi-Cloud Upload** | `on-download-complete` (`script/upload.sh`) | Acquires `flock` (2h wait cap), waits `15s` for stability, skips if `.aria2` control files remain, resolves `.torrent` metadata via Aria2 JSON-RPC (respecting `delete-dot-torrent` in `script.conf`), uses `sync/copy` (dirs) or `operations/copyfile` (files) with configurable `curl` timeouts (`10s` connect / `60s` start / `30s` status), 5 start retries (`5s`→`120s` backoff), polls every `2s` up to `4h` (aborts after 5 consecutive failures), and retries full uploads up to 3 times (`60s`/`120s` backoff). Rotates `upload.log` at 1 MB (keeps `.1`/`.2`/`.3` via `copytruncate`). Deletes local files (and `.torrent` metadata) **only** when all enabled destinations succeed. |
 | **Task Stop / Error Cleanup** | `on-download-stop` (`script/delete.sh`) | Removes incomplete `.aria2` and partial files for errored/removed tasks according to `aria2/script.conf` (`delete-on-removed`, `delete-on-error`, `delete-on-unknown`). |
 | **Config Cloud Backup** | Daily at 3:00 AM (`script/backup.sh`) | Copies sanitized `aria2.conf` (`rpc-secret=[REDACTED]`, strips `bt-tracker=`), `script.conf`, `cloud-destinations.json`, and scripts to `BACKUP_DEST` (or first enabled remote + `:Aria2Backups`) via Rclone RC API. |
 | **BT Tracker Refresh** | Daily at 4:00 AM (`script/tracker.sh`) | Fetches tracker lists (supports `CUSTOM_TRACKER_URL`, falls back across 3 mirrors), filters IPv6 if disabled, updates `aria2.conf` and pushes live via hardened `jq` JSON-RPC. |
@@ -472,7 +473,7 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 > **Key Aria2 defaults (`aria2/aria2.conf.example`):** `max-concurrent-downloads=5`, `split=64`, `max-connection-per-server=32`, `disk-cache=64M`, `bt-force-encryption=true`, `seed-ratio=1.0`, `seed-time=0`, `bt-detach-seed-only=true`, `rpc-max-request-size=50M`. Uncomment ports `6888/tcp` and `6888/udp` in `docker-compose.yml` (and open in your firewall) for inbound BitTorrent/DHT peers.
 
 > [!NOTE]
-> **Manual cleanup & disaster recovery:** `script/clean.sh` is not hooked automatically and can be run via `docker exec aria2-pro /config/script/clean.sh` when needed. Because `script/backup.sh` intentionally excludes secrets, back up `.env`, `rclone/rclone.conf`, `certs/`, and `filebrowser.db` separately to an encrypted store. `portainer_data` is a named Docker volume (avoid `docker system prune --volumes`).
+> **Manual cleanup & disaster recovery:** `script/clean.sh` is not hooked automatically and can be run via `docker exec aria2-pro /config/script/clean.sh` when needed. Because `script/backup.sh` intentionally excludes secrets, back up `.env`, `rclone/rclone.conf`, `certs/`, and `filebrowser-data/` separately to an encrypted store. `portainer_data` is a named Docker volume (avoid `docker system prune --volumes`).
 
 ---
 
@@ -545,9 +546,9 @@ tail -n 30 aria2/tracker.log aria2/backup.log aria2/upload.log
 - **HTTP 400 "No required SSL certificate was sent":** Expected when hitting the origin IP directly while Cloudflare Authenticated Origin Pulls (`ssl_verify_client on`) is enabled. Access via your Cloudflare-proxied domain.
 - **Cloudflare 522 / 526:** Confirm SSL/TLS mode is **Full (strict)**, `certs/aria2.pem` + `certs/aria2.key` match your domain, DNS `A` record points to the VPS, and ports `80`/`443` are open in both cloud VCN/security group and `iptables`.
 - **`errorCode=16: Permission denied` in Aria2:** Run `sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone && chmod 750 downloads aria2 rclone && chmod 755 script`.
-- **FileBrowser fails to start or rejects login:** Docker turns missing bind-mount files into directories. Re-run `./setup.sh` (initializes `filebrowser.db` with `--minimumPasswordLength 10`).
+- **FileBrowser Quantum fails to start or rejects login:** Re-run `./setup.sh` to seed `filebrowser-data/config.yaml` (with `minLength: 10` and your `.env` admin credentials) and set `750`/`600` permissions. Check `docker logs filebrowser` and `curl http://localhost:80/download/health` inside the container.
 - **Compose builds locally on production:** A local `docker-compose.override.yml` is present — pass `-f docker-compose.yml` (or remove the override file).
-- **`/rclone/` Web GUI missing or broken:** Ensure the `rclone.<domain>` DNS record and Cloudflare Access app exist, and that Nginx routes `rclone.<domain>` `/` → `rclone:5580` and `/rclone-api/` → `rclone:5572`.
+- **`rclone` Web GUI missing, broken, or shows "URL is not configured":** Ensure the `rclone.<domain>` DNS record and Cloudflare Access app exist, `certs/aria2.pem` covers `*.<domain>`, and Nginx routes `rclone.<domain>` `/` → `302 /login?url=...`, `/login` → `rclone:5580`, and `/rclone-api/` → `rclone:5572`.
 - **Local files remain after download finishes:** Inspect `aria2/upload.log` — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails.
 
 </details>
@@ -579,9 +580,9 @@ Then run `docker compose up -d --build`. Remove the file or pass `-f docker-comp
 - **Cloudflare Access + Authenticated Origin Pulls (mTLS):** `nginx-proxy` enforces `ssl_verify_client on` using `certs/authenticated_origin_pull_ca.pem`, rejecting direct-to-origin requests that bypass Cloudflare.
 - **TLS 1.2/1.3 & HTTP/2:** Port `80` redirects to HTTPS; responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: strict-origin-when-cross-origin`.
 - **Token-Gated RPC:** `/jsonrpc` requires Aria2's `RPC_SECRET`; `dashboard/server.js` fails fast on missing secrets. Although `aria2.conf.example` sets `rpc-listen-all=true` and `rpc-allow-origin-all=true`, port `6800` is never published outside `aria2-net`.
-- **Least-Privilege Runtime & Files:** `filebrowser` and `nexly-dashboard` run as `${PUID}:${PGID}`. `setup.sh` sets `750` on data/config dirs and `600` on `.env`, `rclone/rclone.conf`, `aria2/aria2.conf`, `certs/aria2.key`, `filebrowser.db`, and `aria2/upload.log`.
-- **Isolated Bridge Network:** Only ports `80` and `443` are published; Aria2 (`6800`), Rclone (`5572`), FileBrowser (`80`), Portainer (`9000`), and Dashboard (`3000`) communicate strictly inside `aria2-net`.
-- **Zero Secrets in Git:** `.env`, `.htpasswd`, `certs/`, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser.db` are git-ignored; `script/backup.sh` redacts `rpc-secret` before uploading.
+- **Least-Privilege Runtime & Files:** `filebrowser` and `nexly-dashboard` run as `${PUID}:${PGID}`. `setup.sh` sets `750` on data/config dirs (`downloads`, `aria2`, `rclone`, `filebrowser-data`) and `600` on `.env`, `rclone/rclone.conf`, `aria2/aria2.conf`, `certs/aria2.key`, `filebrowser-data/config.yaml`, `filebrowser-data/filebrowser.sqlite`, and `aria2/upload.log`.
+- **Isolated Bridge Network:** Only ports `80` and `443` are published; Aria2 (`6800`), Rclone (`5572` RC API, `5580` GUI), FileBrowser Quantum (`80`), Portainer (`9000`), and Dashboard (`3000`) communicate strictly inside `aria2-net`.
+- **Zero Secrets in Git:** `.env`, `.htpasswd`, `certs/`, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, `filebrowser-data/`, and legacy `filebrowser.db` are git-ignored; `script/backup.sh` redacts `rpc-secret` before uploading.
 
 ---
 
@@ -605,29 +606,35 @@ Aria-Ariang-Server/
 │   ├── .dockerignore
 │   ├── package.json
 │   ├── server.js                   # Express + Socket.IO backend
+│   ├── test/
+│   │   └── server.test.js          # Backend unit tests (node --test)
 │   ├── README.md                   # Docker Hub overview for baba2580/nexly-dashboard
 │   └── public/
 │       └── index.html              # Single-file Precision Obsidian UI
 ├── docs/                           # Design specs & implementation plans
 ├── downloads/                      # Git-ignored download volume
+├── filebrowser-data/               # Git-ignored FileBrowser Quantum config & SQLite DB
 ├── rclone/                         # Git-ignored Rclone config directory
 ├── script/                         # Mounted to /config/script in aria2-pro
-│   ├── upload.sh                   # Locked multi-cloud uploader + safe cleanup
+│   ├── upload.sh                   # Locked multi-cloud uploader, curl timeouts, .torrent cleanup
 │   ├── backup.sh                   # Daily sanitized cloud config backup
 │   ├── tracker.sh                  # Daily BT tracker updater (hardened jq RPC)
 │   ├── clean.sh                    # Post-upload cleanup helper
 │   ├── delete.sh                   # Task removal / error cleanup helper
 │   └── core                        # Shared shell helpers
 ├── .env.example                    # Environment configuration template
-├── aria2-nginx.conf                # Nginx reverse proxy & mTLS config
+├── aria2-nginx.conf                # Nginx reverse proxy, subdomain routing & mTLS config
 ├── check.sh                        # CLI system health dashboard
 ├── cloud-destinations.example.json # Multi-cloud target list template
 ├── deploy.sh                       # Automated fresh VPS deploy script
 ├── docker-compose.yml              # 6-service Docker Compose stack
 ├── docker-compose.override.yml     # Git-ignored local dev build override (optional)
 ├── Dockerfile.aria2                # Aria2 Pro + s6 crond image definition
-├── settings.json                   # FileBrowser configuration (mounted read-only)
+├── filebrowser-config.yaml.example # FileBrowser Quantum config template
+├── settings.json                   # Legacy FileBrowser config (no longer mounted)
 ├── setup.sh                        # Pre-flight init, secret gen & permission hardening
+├── Aria-Ariang Server.md           # Production Requirements Document (PRD)
+├── CHANGELOG.md                    # Release changelog
 ├── DEPLOYMENT.md                   # Detailed step-by-step deployment guide
 ├── MAINTENANCE_CHEAT_SHEET.md      # Daily ops & Git sync cheat sheet
 ├── LICENSE                         # MIT License
@@ -643,6 +650,8 @@ Aria-Ariang-Server/
 | :--- | :--- |
 | [`DEPLOYMENT.md`](DEPLOYMENT.md) | Step-by-step VPS setup, Cloudflare Origin CA + mTLS, Oracle Cloud rules, troubleshooting |
 | [`MAINTENANCE_CHEAT_SHEET.md`](MAINTENANCE_CHEAT_SHEET.md) | Git sync workflows, Docker ops, container commands, cron schedule, host maintenance |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release history, breaking changes, and upgrade notes |
+| [`Aria-Ariang Server.md`](Aria-Ariang%20Server.md) | Full Production Requirements Document (PRD) & architecture reference |
 | [`dashboard/README.md`](dashboard/README.md) | Standalone `baba2580/nexly-dashboard` deployment & environment variables |
 | [`aria2/README.md`](aria2/README.md) | Standalone `baba2580/aria2-pro` deployment, s6 `crond`, & environment variables |
 

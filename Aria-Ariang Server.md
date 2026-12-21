@@ -2,7 +2,7 @@
 
 > **Project**: Aria-Ariang Server  
 > **Author**: ABDURRAHMAN  
-> **Document Version**: 2.1.0  
+> **Document Version**: 2.2.0  
 > **Release Tag**: `v1.3.0` (`main`)  
 > **Created**: 2026-06-23  
 > **Last Updated**: 2026-12-21  
@@ -53,14 +53,15 @@
 
 - **High-performance downloads** via **Aria2 Pro** (HTTP/HTTPS/FTP/BitTorrent/Magnet)
 - **Automated multi-cloud uploads** via **Rclone** RC API (`cloud-destinations.json`)
-- **Web-based file management** via **FileBrowser** (`/download/`)
-- **Real-time monitoring & control** via **Nexly Live Dashboard** (`/live/`, redesigned in **Precision Obsidian** for `v1.2.0`)
+- **Web-based file management** via **FileBrowser Quantum** (`/download/`, YAML-configured)
+- **Real-time monitoring & control** via **Nexly Live Dashboard** (`/live/`, redesigned in **Precision Obsidian** for `v1.2.0`, mobile-hardened in `v1.2.1`)
+- **Rclone Web GUI** via **`rclone gui` (`1.76.1`)** hosted on a dedicated subdomain (`rclone.nexly.dpdns.org`)
 - **Docker orchestration** via **Portainer** (`/portainer/`)
-- **Reverse-proxied HTTPS** via **Nginx** with **Cloudflare Origin CA** + **Cloudflare Authenticated Origin Pulls (mTLS)**
+- **Reverse-proxied HTTPS** via **Nginx** with **wildcard Cloudflare Origin CA** + **Cloudflare Authenticated Origin Pulls (mTLS)**
 - **Edge authentication** via **Cloudflare Access** (replaces legacy HTTP Basic Auth)
 - **Automated daily config backups** (sanitized) and BitTorrent tracker updates via s6-managed `crond`
 
-The stack is designed for **zero-touch operation** and **low-RAM VPS stability** (explicit container memory limits, log rotation, pinned Rclone `1.73`, non-root dashboard container).
+The stack is designed for **zero-touch operation** and **low-RAM VPS stability** (explicit container memory limits, log rotation, `rclone/rclone:1.76.1` with `--drive-upload-cutoff 1000T`, non-root dashboard container).
 
 ### Key Metrics
 
@@ -68,7 +69,8 @@ The stack is designed for **zero-touch operation** and **low-RAM VPS stability**
 |:---|:---|
 | Total containers | **6** (`certbot` removed; Origin CA valid through 2040) |
 | Custom images | `baba2580/aria2-pro:latest`, `baba2580/nexly-dashboard:latest` (multi-arch `amd64` + `arm64`) |
-| Rclone version | Pinned to `rclone/rclone:1.73` (classic `--rc-web-gui` subpath compatibility) |
+| Rclone version | `rclone/rclone:1.76.1` (`rclone gui` on `:5580`, RC API on `:5572`, upload cutoff `1000T`) |
+| FileBrowser image | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` (FileBrowser Quantum, YAML + SQLite) |
 | Dashboard runtime | `node:22-alpine` (non-root `USER node`) |
 | Upload destinations | Multi-cloud via `cloud-destinations.json` (managed in `/live/` Cloud drawer) |
 | Auth model | Cloudflare Access (edge) + AOP mTLS (origin) + `RPC_SECRET` on `/jsonrpc` |
@@ -144,17 +146,23 @@ Host iptables (ACCEPT TCP 80, 443)
         ▼
 Docker Bridge Network: aria2-net
    ├── nginx-proxy (:80, :443)
-   │     ├── /              → AriaNg static UI (/usr/share/nginx/html)
-   │     ├── /jsonrpc       → http://aria2-pro:6800/jsonrpc
-   │     ├── /download/     → http://filebrowser:80
-   │     ├── /portainer/    → http://portainer:9000/
-   │     ├── /locales/      → http://portainer:9000/locales/
-   │     ├── /rclone/       → http://rclone:5572/
-   │     ├── /live/         → http://nexly-dashboard:3000/
-   │     └── /socket.io/    → http://nexly-dashboard:3000/socket.io/
+   │     ├── nexly.dpdns.org
+   │     │     ├── /              → AriaNg static UI (/usr/share/nginx/html)
+   │     │     ├── /jsonrpc       → http://aria2-pro:6800/jsonrpc
+   │     │     ├── /download/     → http://filebrowser:80
+   │     │     ├── /portainer/    → http://portainer:9000/
+   │     │     ├── /locales/      → http://portainer:9000/locales/
+   │     │     ├── /rclone/       → 301 https://rclone.nexly.dpdns.org/login?url=...
+   │     │     ├── /live/         → http://nexly-dashboard:3000/
+   │     │     └── /socket.io/    → http://nexly-dashboard:3000/socket.io/
+   │     └── rclone.nexly.dpdns.org
+   │           ├── /              → 302 /login?url=https%3A%2F%2Frclone.nexly.dpdns.org%2Frclone-api
+   │           ├── /login         → http://rclone:5580 (adds ?url= if missing)
+   │           ├── /rclone-api/   → http://rclone:5572/
+   │           └── /              → http://rclone:5580 (GUI SPA)
    ├── aria2-pro (:6800 internal RPC, optional :6888 TCP/UDP commented out)
-   ├── rclone (:5572 internal RC API & Web UI)
-   ├── filebrowser (:80 internal)
+   ├── rclone (:5580 internal GUI, :5572 internal RC API)
+   ├── filebrowser (:80 internal — FileBrowser Quantum)
    ├── portainer (:9000 internal)
    └── nexly-dashboard (:3000 internal)
 ```
@@ -183,6 +191,7 @@ Docker Bridge Network: aria2-net
 | Property | Value |
 |:---|:---|
 | **Primary domain** | `nexly.dpdns.org` |
+| **Rclone GUI subdomain** | `rclone.nexly.dpdns.org` |
 | **DNS provider** | Cloudflare (Proxied / orange cloud) |
 | **SSL/TLS mode** | Full (Strict) |
 | **Authenticated Origin Pulls** | Enabled (blocks direct-to-origin IP bypass) |
@@ -195,7 +204,7 @@ Docker Bridge Network: aria2-net
 
 | File | Location | Purpose | Validity |
 |:---|:---|:---|:---|
-| Origin CA Cert | `certs/aria2.pem` | Cloudflare Origin CA server certificate | Jan 4, 2026 → Dec 31, 2040 |
+| Origin CA Cert | `certs/aria2.pem` | Wildcard Cloudflare Origin CA cert (`nexly.dpdns.org`, `*.nexly.dpdns.org`) | Jan 4, 2026 → Dec 31, 2040 |
 | Origin CA Key | `certs/aria2.key` | 2048-bit RSA private key | — |
 | AOP Client CA | `certs/authenticated_origin_pull_ca.pem` | Verifies requests originate from Cloudflare (`CN=origin-pull.cloudflare.net`) | Oct 10, 2019 → Nov 1, 2029 |
 
@@ -221,8 +230,8 @@ Docker Bridge Network: aria2-net
 |:-:|:---|:---|:---|:---:|:---|
 | 1 | `aria2-pro` | `aria2-pro` | `baba2580/aria2-pro:latest` | `512m` | `aria2.getVersion` RPC (30s) |
 | 2 | `nginx-proxy` | `nginx-proxy` | `nginx:alpine` | `128m` | `nginx -t` (60s) |
-| 3 | `rclone` | `rclone` | `rclone/rclone:1.73` | `640m` | `rclone rc core/version` (30s) |
-| 4 | `filebrowser` | `filebrowser` | `filebrowser/filebrowser` | `128m` | `wget http://localhost:80/download/` (30s) |
+| 3 | `rclone` | `rclone` | `rclone/rclone:1.76.1` | `640m` | `rclone rc core/version` (30s, `start_period: 15s`) |
+| 4 | `filebrowser` | `filebrowser` | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` | `128m` | `curl -fsS http://localhost:80/download/health` (30s, `start_period: 15s`) |
 | 5 | `portainer` | `portainer` | `portainer/portainer-ce:lts` | `192m` | None (distroless image has no `/bin/sh`) |
 | 6 | `dashboard` | `nexly-dashboard` | `baba2580/nexly-dashboard:latest` | `256m` | `wget http://localhost:3000/api/health` (30s) |
 
@@ -287,16 +296,20 @@ RUN mkdir -p /etc/services.d/crond && \
 
 | Location | Behavior / Upstream | Auth Model |
 |:---|:---|:---|
-| `HTTP :80 /` | `301 https://$host$request_uri` | Redirect |
+| `HTTP :80 /` | `301 https://$host$request_uri` (covers `nexly.dpdns.org` & `rclone.nexly.dpdns.org`) | Redirect |
 | `/` | AriaNg static files (`/usr/share/nginx/html`) | Cloudflare Access + AOP mTLS |
 | `~* ^/(js\|css\|fonts)/.*\.(js\|css\|woff2?\|ttf\|svg\|png\|ico)$` | AriaNg static cache (`30d`, `immutable`) — scoped so subpath apps are never hijacked | Cloudflare Access + AOP mTLS |
 | `/jsonrpc` | `http://aria2-pro:6800/jsonrpc` (WebSocket enabled) | Access Bypass + Aria2 `RPC_SECRET` |
 | `= /download` → `/download/` | `http://filebrowser:80` (unbuffered streaming uploads) | Cloudflare Access + AOP mTLS |
 | `= /portainer` → `/portainer/` | `http://portainer:9000/` (WebSocket enabled) | Cloudflare Access + AOP mTLS |
 | `/locales/` | `http://portainer:9000/locales/` (Portainer i18next root fallback) | Cloudflare Access + AOP mTLS |
-| `= /rclone` → `/rclone/` | `http://rclone:5572/` (WebSocket enabled) | Cloudflare Access + AOP mTLS |
+| `= /rclone` / `^~ /rclone/` | `301 https://rclone.nexly.dpdns.org/login?url=https%3A%2F%2Frclone.nexly.dpdns.org%2Frclone-api` | Redirect |
 | `= /live` → `/live/` | `http://nexly-dashboard:3000/` (WebSocket enabled) | Cloudflare Access + AOP mTLS |
 | `/socket.io/` | `http://nexly-dashboard:3000/socket.io/` (WebSocket upgrade) | Cloudflare Access + AOP mTLS |
+| `rclone.nexly.dpdns.org` `= /` | `302 /login?url=https%3A%2F%2Frclone.nexly.dpdns.org%2Frclone-api` | Cloudflare Access + AOP mTLS |
+| `rclone.nexly.dpdns.org` `= /login` | `http://rclone:5580` (redirects to add `?url=` if omitted) | Cloudflare Access + AOP mTLS |
+| `rclone.nexly.dpdns.org` `^~ /rclone-api/` | `http://rclone:5572/` (WebSocket enabled) | Cloudflare Access + AOP mTLS + Rclone RC |
+| `rclone.nexly.dpdns.org` `/` | `http://rclone:5580` (GUI SPA, root path required by `createBrowserRouter`) | Cloudflare Access + AOP mTLS |
 
 #### Global Nginx Features
 
@@ -311,17 +324,18 @@ RUN mkdir -p /etc/services.d/crond && \
 
 | Property | Value |
 |:---|:---|
-| **Image** | `rclone/rclone:1.73` *(pinned — 1.74+ removed classic `--rc-web-gui` subpath UI)* |
+| **Image** | `rclone/rclone:1.76.1` *(uses `rclone gui` v1.2.3, which superseded removed `--rc-web-gui`)* |
 | **Container** | `rclone` |
-| **Internal Port** | `5572` |
+| **Internal Ports** | `5580` (Web GUI SPA), `5572` (RC API) |
 | **Memory Limit** | `640m` |
 | **Auth** | `RCLONE_RC_USER` / `RCLONE_RC_PASS` from `.env` |
 
 #### Command Flags (tuned for low-RAM VPS, overridable via `.env`)
 
-- `rcd --rc-web-gui --rc-web-gui-no-open-browser --rc-addr :5572 --rc-serve`
+- `gui --no-open-browser --addr :5580 --api-addr :5572 --rc-serve`
 - `--timeout 10m --contimeout 10m --low-level-retries 10`
 - `--drive-chunk-size ${RCLONE_DRIVE_CHUNK_SIZE:-32M}`
+- `--drive-upload-cutoff ${RCLONE_DRIVE_UPLOAD_CUTOFF:-1000T}`
 - `--transfers ${RCLONE_TRANSFERS:-2}`
 - `--buffer-size ${RCLONE_BUFFER_SIZE:-16M}`
 - `--checkers ${RCLONE_CHECKERS:-4}`
@@ -335,35 +349,56 @@ RUN mkdir -p /etc/services.d/crond && \
 
 ---
 
-### 8.4 FileBrowser — File Manager
+### 8.4 FileBrowser Quantum — File Manager
 
 | Property | Value |
 |:---|:---|
-| **Image** | `filebrowser/filebrowser` |
+| **Image** | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` |
 | **Container** | `filebrowser` |
 | **User** | `${PUID:-1000}:${PGID:-1000}` |
-| **Base URL** | `FB_BASEURL=/download` (matches `settings.json`) |
+| **Config Env** | `FILEBROWSER_CONFIG=/home/filebrowser/data/config.yaml` |
+| **Base URL** | `/download` (configured in `config.yaml`) |
 | **Memory Limit** | `128m` |
+| **Healthcheck** | `curl -fsS http://localhost:80/download/health >/dev/null \|\| exit 1` (`30s`, `start_period: 15s`) |
 
-#### `settings.json`
+#### `filebrowser-config.yaml.example` (seeded to `filebrowser-data/config.yaml` by `setup.sh`)
 
-```json
-{
-  "port": 80,
-  "baseURL": "/download",
-  "address": "",
-  "log": "stdout",
-  "database": "/database/filebrowser.db",
-  "root": "/srv"
-}
+```yaml
+http:
+  port: 80
+  baseURL: "/download"
+  trustProxyHeaders: true
+  trustedProxies:
+    - "172.16.0.0/12"
+    - "10.0.0.0/8"
+    - "192.168.0.0/16"
+
+server:
+  cacheDir: "/home/filebrowser/data/tmp"
+  database:
+    path: "/home/filebrowser/data/filebrowser.sqlite"
+  sources:
+    - path: "/srv"
+      name: "Downloads"
+      config:
+        defaultEnabled: true
+
+auth:
+  methods:
+    password:
+      enabled: true
+      adminUsername: "admin"
+      minLength: 10
+      signup: false
 ```
+
+*(Legacy `settings.json` and `filebrowser.db` are no longer mounted by `docker-compose.yml`.)*
 
 #### Volume Mounts
 
 | Host Path | Container Path | Mode |
 |:---|:---|:---|
-| `./filebrowser.db` | `/database/filebrowser.db` | `rw` |
-| `./settings.json` | `/config/settings.json` | `ro` |
+| `./filebrowser-data` | `/home/filebrowser/data` | `rw` |
 | `./downloads` | `/srv` | `rw` |
 
 ---
@@ -470,15 +505,15 @@ RUN mkdir -p /etc/services.d/crond && \
 | Script | Purpose |
 |:---|:---|
 | `deploy.sh` | Turnkey fresh VPS setup: packages (`git`, `curl`, `apache2-utils`, `iptables-persistent`), iptables 80/443, Docker install, repo clone/pull, `setup.sh`, `docker compose pull && up -d` |
-| `setup.sh` | Pre-flight init: creates dirs & bind-mount files (`filebrowser.db`, `aria2/upload.log`, `cloud-destinations.json`), generates strong random `.env` secrets (`openssl rand -hex 16`), seeds `aria2/aria2.conf` from example (injecting `RPC_SECRET`), generates `.htpasswd` & temporary self-signed SSL cert (365d) if missing, initializes `filebrowser.db` (`minimumPasswordLength 10` + admin user via one-off container), sets least-privilege perms (`750` `downloads aria2 rclone`, `755` `script`, `600` `.env aria2/upload.log filebrowser.db rclone/rclone.conf aria2/aria2.conf certs/aria2.key`, `644` `.htpasswd cloud-destinations.json`), and warns if `docker-compose.override.yml` is present |
+| `setup.sh` | Pre-flight init: creates dirs (`certs`, `downloads`, `aria2`, `rclone`, `script`, `filebrowser-data`) & bind-mount files (`aria2/upload.log`, `cloud-destinations.json`), generates strong random `.env` secrets (`openssl rand -hex 16`), seeds `aria2/aria2.conf` from example (injecting `RPC_SECRET`), generates `.htpasswd` & temporary self-signed SSL cert (365d) if missing, seeds `filebrowser-data/config.yaml` from `filebrowser-config.yaml.example` (injecting `FB_USER`/`FB_PASS`, `minLength: 10`), sets least-privilege perms (`750` `downloads aria2 rclone filebrowser-data`, `755` `script`, `600` `.env aria2/upload.log filebrowser-data/config.yaml filebrowser-data/filebrowser.sqlite rclone/rclone.conf aria2/aria2.conf certs/aria2.key`, `644` `.htpasswd cloud-destinations.json`), and warns if `docker-compose.override.yml` is present |
 | `check.sh` | CLI health dashboard (parses `.env` safely without `source`) checking 6 sections: BT trackers, disk usage (`downloads/`), container status, Rclone transfer queue (`core/stats`), first enabled cloud remote capacity (`rclone about --json`, 3 retries), and last 3 lines of `upload.log` |
-| `script/upload.sh` | Aria2 `on-download-complete` hook: copytruncate 1 MB log rotation (`.1`/`.2`/`.3`), `flock` mutex (`7200s` max wait), `*.aria2` control-file check (skips incomplete torrents), reads enabled destinations from `cloud-destinations.json` (exits `0` keeping local files if none enabled), uses **`operations/copyfile`** (single file) or **`sync/copy`** (directory) via Rclone RC API (`_async: true`), start retries `5` (exp backoff `5s→120s`), poll every `2s` (max `4h`, abort after `5` consecutive poll failures), upload retries `3` (`attempt * 60s` backoff), removes local files **only** if `ALL_SUCCESS=true` across every destination |
+| `script/upload.sh` | Aria2 `on-download-complete` hook: copytruncate 1 MB log rotation (`.1`/`.2`/`.3`), `flock` mutex (`7200s` max wait), `*.aria2` control-file check (skips incomplete torrents), resolves `.torrent` metadata via Aria2 JSON-RPC (`resolve_torrent_file`, honoring `delete-dot-torrent` in `script.conf`), reads enabled destinations from `cloud-destinations.json` (exits `0` keeping local files if none enabled), uses **`operations/copyfile`** (single file) or **`sync/copy`** (directory) via Rclone RC API (`_async: true`) with configurable `curl` timeouts (`CURL_CONNECT_TIMEOUT=10`, `CURL_START_MAX_TIME=60`, `CURL_STATUS_MAX_TIME=30`), start retries `5` (exp backoff `5s→120s`), poll every `2s` (max `4h`, abort after `5` consecutive poll failures), upload retries `3` (`attempt * 60s` backoff), removes local files (and resolved `.torrent` file) **only** if `ALL_SUCCESS=true` across every destination |
 | `script/backup.sh` | Daily 03:00 config backup via Rclone RC API `/sync/copy` to `BACKUP_DEST` or first enabled remote `:Aria2Backups/<YYYYMMDD>`. Redacts `rpc-secret=` and strips `bt-tracker=` before upload |
 | `script/tracker.sh` | v3.2 hardened tracker updater (`jq` RPC payload escaping, IPv6 filter when `disable-ipv6=true`), runs daily at 04:00 |
 | `script/delete.sh` | Aria2 `on-download-stop` cleanup hook (reads `aria2/script.conf` via `script/core`) |
 | `script/clean.sh` | Post-download cleanup helper (reads `aria2/script.conf` via `script/core`) |
 | `script/core` | Shared bash utility library (RPC helpers, `script.conf` loader, cleanup helpers) |
-| `aria2/script.conf` | P3TERX script settings used by `delete.sh` / `clean.sh` (`delete-on-removed`, `delete-on-error`, `delete-on-unknown`, `delete-dot-aria2`, `delete-dot-torrent`, `delete-empty-dir`). Ignored by `upload.sh`, which uses `cloud-destinations.json` + env vars |
+| `aria2/script.conf` | P3TERX script settings used by `delete.sh` / `clean.sh` (`delete-on-removed`, `delete-on-error`, `delete-on-unknown`, `delete-dot-aria2`, `delete-dot-torrent`, `delete-empty-dir`). `upload.sh` also reads `delete-dot-torrent` from it, while destinations come from `cloud-destinations.json` |
 
 ---
 
@@ -493,19 +528,20 @@ RUN mkdir -p /etc/services.d/crond && \
    ├── Rotate upload.log (copytruncate at 1 MB)
    ├── Acquire flock on /config/upload.lock
    ├── Verify auth env vars, target existence, and torrent completion
+   ├── Resolve .torrent metadata via Aria2 JSON-RPC (if delete-dot-torrent enabled)
    ├── Read enabled destinations from /config/cloud-destinations.json
-   └── Submit transfer jobs to Rclone RC API (http://rclone:5572) & poll with retries
+   └── Submit transfer jobs to Rclone RC API (http://rclone:5572) & poll with curl timeouts + retries
         ↓
 4. Live dashboard (/live/) streams progress via Socket.IO (2s) & upload.log (1s)
         ↓
-5. On verified success across destinations, cleanup local files (keep files on failure)
+5. On verified success across destinations, cleanup local files & .torrent metadata (keep files on failure)
 ```
 
 ---
 
 ## 11. Authentication & Security
 
-- **Edge Auth**: **Cloudflare Access** protects `/`, `/download/`, `/portainer/`, `/rclone/`, `/live/`, and `/socket.io/`.
+- **Edge Auth**: **Cloudflare Access** protects `nexly.dpdns.org` (`/`, `/download/`, `/portainer/`, `/live/`, `/socket.io/`) and `rclone.nexly.dpdns.org` (`/`, `/login`, `/rclone-api/`).
 - **Origin Protection**: **Cloudflare Authenticated Origin Pulls (mTLS)** (`ssl_verify_client on;`) blocks direct-to-origin HTTP/HTTPS bypass attempts.
 - **RPC Endpoint**: `/jsonrpc` uses a Cloudflare Access Bypass rule and enforces Aria2 `RPC_SECRET`.
 - **Least Privilege**:
@@ -538,8 +574,8 @@ RUN mkdir -p /etc/services.d/crond && \
 
 - **Automated Daily Backup**: `0 3 * * * /config/script/backup.sh >> /config/backup.log 2>&1` (inside `aria2-pro` s6 `crond`).
 - **Contents Backed Up**: Sanitized `aria2.conf.sanitized`, `script.conf` (if present), `cloud-destinations.json`, and `script/{upload,delete,clean,tracker,backup}.sh` + `core`.
-- **Excluded / Secrets**: `.env`, `certs/`, `rclone/rclone.conf`, and `rpc-secret` are intentionally excluded from automated backups — keep offline secure copies.
-- **Restore**: Fresh VPS → run `deploy.sh` → restore `.env`, `certs/` (Origin CA + AOP CA), and `rclone/rclone.conf` → restore `cloud-destinations.json` / configs → `docker compose up -d`.
+- **Excluded / Secrets**: `.env`, `certs/`, `rclone/rclone.conf`, `filebrowser-data/`, and `rpc-secret` are intentionally excluded from automated backups — keep offline secure copies.
+- **Restore**: Fresh VPS → run `deploy.sh` → restore `.env`, `certs/` (wildcard Origin CA + AOP CA), `rclone/rclone.conf`, and `filebrowser-data/` → restore `cloud-destinations.json` / configs → `docker compose up -d`.
 
 ---
 
@@ -562,18 +598,19 @@ Aria-Ariang-Server/
 ├── .gitignore                                     # Excludes secrets, certs, runtime files, .superpowers/
 ├── .github/workflows/docker-publish.yml           # Multi-arch Docker Hub CI (triggers on v* tags)
 ├── Dockerfile.aria2                               # Aria2 Pro + s6 crond
-├── aria2-nginx.conf                               # Reverse proxy, mTLS AOP, security headers, routes
+├── aria2-nginx.conf                               # Reverse proxy, subdomain routing, mTLS AOP, security headers
 ├── cloud-destinations.example.json                # Empty template for cloud-destinations.json
 ├── docker-compose.yml                             # Production 6-service stack (Docker Hub images)
 ├── docker-compose.override.yml                    # Dev-only local builds (git-ignored)
 ├── deploy.sh                                      # Automated fresh VPS deployment script
+├── filebrowser-config.yaml.example                # FileBrowser Quantum YAML config template
 ├── setup.sh                                       # Pre-flight init & secret generator
 ├── check.sh                                       # CLI health check dashboard
-├── settings.json                                  # FileBrowser config (baseURL: /download)
+├── settings.json                                  # Legacy FileBrowser config (no longer mounted)
 ├── aria2/
 │   ├── LICENSE
-│   ├── aria2.conf.example                         # Template Aria2 configuration
-│   ├── script.conf                                # Settings for delete.sh & clean.sh
+│   ├── aria2.conf.example                         # Template Aria2 configuration (rpc-max-request-size=50M)
+│   ├── script.conf                                # Settings for delete.sh, clean.sh & upload.sh (.torrent cleanup)
 │   └── README.md                                  # Docker Hub overview for aria2-pro
 ├── ariang/                                        # AriaNg static UI
 ├── assets/
@@ -583,13 +620,18 @@ Aria-Ariang-Server/
 │   ├── Dockerfile                                 # node:22-alpine, non-root USER node
 │   ├── package.json / package-lock.json
 │   ├── README.md                                  # Docker Hub overview for nexly-dashboard
-│   ├── server.js                                  # Express + Socket.IO backend (820 lines)
+│   ├── server.js                                  # Express + Socket.IO backend (837 lines)
+│   ├── test/
+│   │   └── server.test.js                         # Backend unit tests (node --test)
 │   └── public/
-│       └── index.html                             # Single-file Precision Obsidian UI (v1.2.0)
+│       └── index.html                             # Single-file Precision Obsidian UI (v1.2.0 / v1.2.1)
 ├── docs/superpowers/
 │   ├── specs/2026-12-21-live-precision-obsidian-design.md
-│   └── plans/2026-12-21-live-precision-obsidian.md
+│   ├── specs/2026-12-21-live-responsive-mobile-design.md
+│   ├── plans/2026-12-21-live-precision-obsidian.md
+│   └── plans/2026-12-21-live-responsive-mobile.md
 ├── LICENSE                                        # MIT License
+├── CHANGELOG.md                                   # Release changelog & upgrade notes
 ├── README.md                                      # Project README
 ├── DEPLOYMENT.md                                  # Detailed deployment guide
 ├── MAINTENANCE_CHEAT_SHEET.md                     # Quick CLI operations
@@ -602,7 +644,7 @@ Aria-Ariang-Server/
     └── upload.sh
 ```
 
-*(Git-ignored runtime files on server: `.env`, `.htpasswd`, `certs/*`, `aria2/aria2.conf`, `aria2/*.log`, `aria2/dht*.dat`, `aria2/aria2.session`, `aria2/upload.lock`, `rclone/rclone.conf`, `cloud-destinations.json`, `filebrowser.db`, `downloads/`.)*
+*(Git-ignored runtime files on server: `.env`, `.htpasswd`, `certs/*`, `aria2/aria2.conf`, `aria2/*.log`, `aria2/dht*.dat`, `aria2/aria2.session`, `aria2/upload.lock`, `rclone/rclone.conf`, `cloud-destinations.json`, `filebrowser-data/` (`config.yaml`, `filebrowser.sqlite`, `tmp/`), legacy `filebrowser.db`, `downloads/`.)*
 
 ---
 
@@ -615,11 +657,12 @@ See `.env.example` for the full template:
 | `RPC_SECRET` | generated hex | Yes | `aria2-pro`, `dashboard` |
 | `RCLONE_USER` | `admin` | Yes | `rclone`, `aria2-pro` scripts, `dashboard` |
 | `RCLONE_PASS` | generated hex | Yes | `rclone`, `aria2-pro` scripts, `dashboard` |
-| `FB_USER` / `FB_PASS` | `admin` / generated hex | Setup | `setup.sh` / FileBrowser |
+| `FB_USER` / `FB_PASS` | `admin` / generated hex | Setup | `setup.sh` (seeded into `filebrowser-data/config.yaml`) |
 | `PUID` / `PGID` | `1000` (`1001` in `.env.example`) | No | `aria2-pro`, `filebrowser`, `dashboard` |
 | `TZ` | `UTC` (`Asia/Kolkata` in `.env.example`) | No | `aria2-pro` |
 | `DOMAIN` | `nexly.dpdns.org` | No | `setup.sh` |
 | `RCLONE_DRIVE_CHUNK_SIZE` | `32M` | No | `rclone` |
+| `RCLONE_DRIVE_UPLOAD_CUTOFF` | `1000T` *(Compose default)* | No | `rclone` |
 | `RCLONE_TRANSFERS` | `2` | No | `rclone` |
 | `RCLONE_BUFFER_SIZE` | `16M` | No | `rclone` |
 | `RCLONE_CHECKERS` | `4` | No | `rclone` |
@@ -635,7 +678,7 @@ See `.env.example` for the full template:
 | `80` | `nginx-proxy` | `80` | Redirects to HTTPS |
 | `443` | `nginx-proxy` | `443` | TLS + AOP mTLS |
 
-Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowser:80`, `portainer:9000`, `nexly-dashboard:3000`.
+Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572` (RC API), `rclone:5580` (GUI), `filebrowser:80`, `portainer:9000`, `nexly-dashboard:3000`.
 
 ---
 
@@ -648,7 +691,7 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 | Scripts | `./script/` | Yes |
 | Rclone remotes & OAuth tokens | `./rclone/rclone.conf` | Yes |
 | Cloud destinations | `./cloud-destinations.json` | Yes |
-| FileBrowser DB | `./filebrowser.db` | Yes |
+| FileBrowser Quantum config & DB | `./filebrowser-data/` | Yes |
 | Portainer state | `portainer_data` (named volume) | Yes |
 | TLS & AOP certs | `./certs/` | Yes |
 
@@ -658,12 +701,12 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 
 | Container | `mem_limit` | Key Tuning |
 |:---|:---:|:---|
-| `rclone` | `640m` | `32M` chunk, `2` transfers, `16M` buffer, `4` checkers |
-| `aria2-pro` | `512m` | `upload.sh` copytruncate log rotation at 1 MB |
+| `rclone` | `640m` | `32M` chunk, `1000T` upload cutoff, `2` transfers, `16M` buffer, `4` checkers |
+| `aria2-pro` | `512m` | `upload.sh` copytruncate log rotation at 1 MB, `rpc-max-request-size=50M` |
 | `nexly-dashboard` | `256m` | Idle-skipped 2s polling, native `statfs`, 200-line client log cap |
 | `portainer` | `192m` | Distroless LTS |
 | `nginx-proxy` | `128m` | Gzip, 30d immutable AriaNg static cache, unbuffered `/download/` |
-| `filebrowser` | `128m` | Lightweight Go binary |
+| `filebrowser` | `128m` | FileBrowser Quantum (`stable-slim`, YAML + SQLite) |
 
 ---
 
@@ -677,7 +720,7 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 - Pre-filling 60 zero samples in the `/live/` traffic buffer deflates `Avg` during the first minute after page load.
 - Minor accessibility polish deferred: `inert`/`role="dialog"`/focus restore on `#cloudDrawer`, `aria-pressed` on chart/log segmented toggles, arrow-key tab navigation.
 - Legacy `~/aria2-config/` path vs `~/Aria-Ariang-Server` if migrating an older VPS checkout.
-- `aria2-nginx.conf` defines only `server_name nexly.dpdns.org` with `ssl_verify_client on`; there is no direct-IP HTTP fallback.
+- `aria2-nginx.conf` defines server blocks for `nexly.dpdns.org` and `rclone.nexly.dpdns.org` with `ssl_verify_client on`; there is no direct-IP HTTP fallback.
 
 ### Resolved Since v2.0.0
 
@@ -685,7 +728,6 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 - `docker.sock` mounted in `aria2-pro` → removed (`f2af1c4`).
 - Hardcoded secrets & `changeme` defaults → generated in `.env` by `setup.sh` (`f2af1c4`).
 - Nginx static regex hijacking subpath apps → scoped to `^/(js|css|fonts)/` (`826d4a2`).
-- Rclone 1.74 breaking `/rclone/` UI → pinned `rclone/rclone:1.73` (`826d4a2`).
 - Portainer missing i18next translations → added `/locales/` proxy (`a86b5fe`).
 - Outdated neon dashboard UI → rebuilt as **Precision Obsidian** (`v1.2.0`, `35ee83c`).
 - `/live/` mobile/tablet responsiveness gaps → hardened multi-resolution layout (`320px`–`1920px+`), safe areas, touch chart inspect & clamped tooltip, drawer scroll lock (`v1.2.1`, `d7a8aef`).
@@ -693,6 +735,11 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 - `dashboard/server.js` validation, atomicity & cleanup fixes → `formatSizeMb` NaN guard, reject empty `rclone.conf`, atomic `cloud-destinations.json` writes, input validation on `/api/cloud/*`, `POST /api/tracker-cleanup` (single RPC pass), and `node --test` suite (`dashboard/test/server.test.js`).
 - `check.sh` now exits non-zero when Docker, Rclone, or cloud checks fail; `deploy.sh` installs `jq`.
 - `/live/` `.theme-popover` & chart polish → wrapped-header rule widened to `960px`, landscape safe-area insets on `≤768px`, drawer closes theme popover, `minmax(46px, max-content)` mobile Y-axis, and resize tooltip re-clamp.
+- `cloud-destinations.json` writes failing on single-file bind mounts → fixed in `dashboard/server.js` with tests (`v1.2.3`, `3ad0923`).
+- Google Drive resumable upload cutoff too low → default `--drive-upload-cutoff 1000T` added (`v1.2.3`, `bddeb6a`).
+- Stale `.torrent` metadata files, unbounded `curl` hangs, and `10M` RPC limit → `resolve_torrent_file` cleanup & `curl` timeouts in `script/upload.sh`, `rpc-max-request-size=50M` (`v1.3.0`, `28419e3`).
+- Rclone `1.73` pin blocking upgrades → upgraded to `rclone/rclone:1.76.1` using `rclone gui` on dedicated subdomain `rclone.nexly.dpdns.org` with `/rclone-api/` proxy and `/login?url=` auto-fill (`v1.3.0`, `52a7d69`).
+- Legacy `filebrowser/filebrowser` → migrated to **FileBrowser Quantum** (`ghcr.io/gtsteffaniak/filebrowser:stable-slim`) with YAML config & SQLite (`v1.3.0`, `dcaddf7`).
 
 ---
 
@@ -741,12 +788,14 @@ curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/de
    git tag v1.3.0 && git push origin v1.3.0
    ```
 2. Wait for **Build and Push Docker Images** to finish green in GitHub Actions.
-3. On **Oracle Cloud VPS**, pull & recreate:
+3. On **Oracle Cloud VPS**, pull & recreate (when upgrading across `v1.3.0`, also ensure `rclone.<domain>` DNS + wildcard cert exist and run `./setup.sh` to seed `filebrowser-data/config.yaml`):
    ```bash
    cd ~/Aria-Ariang-Server
    git pull
-   docker compose pull dashboard && docker compose up -d dashboard
-   docker exec nexly-dashboard grep -q "trafficChartSvg" /app/public/index.html && echo "NEW UI LIVE" || echo "STILL OLD IMAGE"
+   ./setup.sh
+   docker compose -f docker-compose.yml pull
+   docker compose -f docker-compose.yml up -d --remove-orphans
+   docker exec nginx-proxy nginx -t && docker exec nginx-proxy nginx -s reload
    ```
 
 **Option B — Direct VPS build (skip waiting for Docker Hub):**
@@ -767,7 +816,8 @@ docker compose up -d --no-deps --force-recreate dashboard
 | Direct IP returns `400 No required SSL certificate` | Expected — Cloudflare AOP mTLS is active. Access via `https://nexly.dpdns.org/`. |
 | Nginx fails reload after pulling `6cf9bae` | Confirm `certs/authenticated_origin_pull_ca.pem` exists locally on VPS (chmod `644`). |
 | `/live/` still shows old UI after `docker compose pull` | GitHub Actions `v*` build hadn't finished yet, or browser cache — check Actions & verify `grep -q "trafficChartSvg" /app/public/index.html`. |
-| `rclone` UI broken under `/rclone/` | Confirm image is pinned to `rclone/rclone:1.73` (not `latest` / `1.74+`). |
+| `rclone` UI broken / "URL is not configured" | Confirm `rclone.nexly.dpdns.org` DNS + Cloudflare Access exist, wildcard cert covers `*.nexly.dpdns.org`, and Nginx routes `/` → `302 /login?url=...`, `/login` → `rclone:5580`, `/rclone-api/` → `rclone:5572`. |
+| FileBrowser Quantum fails healthcheck / login | Run `./setup.sh` to seed `filebrowser-data/config.yaml` and permissions (`750`/`600`); inspect `docker logs filebrowser`. |
 | Upload stuck / not starting | Check `tail -50 ~/Aria-Ariang-Server/aria2/upload.log` and `docker logs rclone`. |
 | High memory / OOM | Check `free -h`, `swapon --show`, `docker stats --no-stream`. |
 | Dashboard unhealthy | `docker logs nexly-dashboard` (verify `ARIA2_SECRET`, `RCLONE_USER`, `RCLONE_PASS` are set). |
@@ -790,15 +840,16 @@ docker compose up -d --no-deps --force-recreate dashboard
 | Service | URL |
 |:---|:---|
 | AriaNg (Download UI) | `https://nexly.dpdns.org/` |
-| FileBrowser | `https://nexly.dpdns.org/download/` |
+| FileBrowser Quantum | `https://nexly.dpdns.org/download/` |
 | Portainer | `https://nexly.dpdns.org/portainer/` |
-| Rclone Web UI | `https://nexly.dpdns.org/rclone/` |
+| Rclone Web GUI | `https://rclone.nexly.dpdns.org/` (`/rclone/` redirects here; RC API at `/rclone-api/`) |
 | Nexly Live Dashboard | `https://nexly.dpdns.org/live/` |
 | Aria2 JSON-RPC | `https://nexly.dpdns.org/jsonrpc` |
 
 ### Related Documentation
 
 - [README.md](README.md) — User guide & overview
+- [CHANGELOG.md](CHANGELOG.md) — Release changelog & upgrade notes
 - [DEPLOYMENT.md](DEPLOYMENT.md) — Detailed deployment walkthrough
 - [MAINTENANCE_CHEAT_SHEET.md](MAINTENANCE_CHEAT_SHEET.md) — Quick CLI operations
 - [docs/superpowers/specs/2026-12-21-live-precision-obsidian-design.md](docs/superpowers/specs/2026-12-21-live-precision-obsidian-design.md) — `/live/` redesign spec
