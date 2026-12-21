@@ -144,7 +144,8 @@ fi
 
 chmod 750 downloads aria2 rclone
 chmod 755 script
-chmod 600 .env .htpasswd aria2/upload.log filebrowser.db
+chmod 600 .env aria2/upload.log filebrowser.db
+chmod 644 .htpasswd cloud-destinations.json
 [ -f "rclone/rclone.conf" ] && chmod 600 rclone/rclone.conf
 [ -f "aria2/aria2.conf" ] && chmod 600 aria2/aria2.conf
 [ -f "certs/aria2.key" ] && chmod 600 certs/aria2.key
