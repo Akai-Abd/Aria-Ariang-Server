@@ -34,8 +34,16 @@ ICON_WARN="⚠️"
 ICON_SPEED="🚀"
 ICON_FILE="📁"
 
-# Header
-clear
+# Load credentials from .env without executing arbitrary shell code
+RCLONE_USER=""
+RCLONE_PASS=""
+if [ -f "$PROJECT_DIR/.env" ]; then
+    RCLONE_USER=$(grep -E '^RCLONE_USER=' "$PROJECT_DIR/.env" | head -n 1 | cut -d '=' -f2- | tr -d '"' || true)
+    RCLONE_PASS=$(grep -E '^RCLONE_PASS=' "$PROJECT_DIR/.env" | head -n 1 | cut -d '=' -f2- | tr -d '"' || true)
+fi
+
+# Header (only clear on interactive terminal)
+[ -t 1 ] && clear
 echo -e "${BLUE}╔════════════════════════════════════════════════════════════════╗${RESET}"
 echo -e "${BLUE}║          ${BOLD}${WHITE}SYSTEM HEALTH DASHBOARD${RESET}${BLUE}  |  ${CYAN}$(date '+%H:%M:%S %d-%b') ${BLUE}       ║${RESET}"
 echo -e "${BLUE}╚════════════════════════════════════════════════════════════════╝${RESET}"
@@ -54,22 +62,24 @@ fi
 # --- 2. DISK USAGE ---
 echo -e "\n${YELLOW}${ICON_DISK}  DISK STORAGE${RESET}"
 echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
-# Parse df output
-DF_OUT=$(df -h / | tail -n 1)
+# Parse df output for downloads storage (falls back to root)
+DISK_TARGET="$PROJECT_DIR/downloads"
+[ -d "$DISK_TARGET" ] || DISK_TARGET="/"
+DF_OUT=$(df -h "$DISK_TARGET" | tail -n 1)
 SIZE=$(echo "$DF_OUT" | awk '{print $2}')
 USED=$(echo "$DF_OUT" | awk '{print $3}')
 AVAIL=$(echo "$DF_OUT" | awk '{print $4}')
 PCT=$(echo "$DF_OUT" | awk '{print $5}')
-echo -e "   ${BOLD}Root (/) ${RESET}"
+echo -e "   ${BOLD}Storage ($DISK_TARGET) ${RESET}"
 echo -e "   Used: ${RED}$USED${RESET} / ${GREEN}$SIZE${RESET}  (Free: ${BLUE}$AVAIL${RESET})"
 # Draw bar
 PERCENT=${PCT%\%}
 BAR_LEN=40
-FILLED=$(($PERCENT * $BAR_LEN / 100))
-EMPTY=$(($BAR_LEN - $FILLED))
+FILLED=$((PERCENT * BAR_LEN / 100))
+EMPTY=$((BAR_LEN - FILLED))
 printf "   ["
-printf "%0.s${GREEN}█${RESET}" $(seq 1 $FILLED)
-printf "%0.s${GRAY}░${RESET}" $(seq 1 $EMPTY)
+for ((i = 0; i < FILLED; i++)); do printf "${GREEN}█${RESET}"; done
+for ((i = 0; i < EMPTY; i++)); do printf "${GRAY}░${RESET}"; done
 printf "] ${BOLD}%s${RESET}\n" "$PCT"
 
 # --- 3. DOCKER SERVICES ---
@@ -90,56 +100,61 @@ done
 # --- 4. CLOUD TRANSFER ---
 echo -e "\n${CYAN}${ICON_CLOUD}  TRANSFER QUEUE${RESET}"
 echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
-STATS=$(docker exec rclone rclone rc core/stats --rc-user="admin" --rc-pass="654550" 2>/dev/null)
-if [ -z "$STATS" ]; then
-    echo -e "   ${RED}Unable to fetch stats (Rclone API unreachable)${RESET}"
+if ! command -v jq >/dev/null 2>&1; then
+    echo -e "   ${YELLOW}jq is not installed — skipping JSON stats${RESET}"
+elif [ -z "$RCLONE_USER" ] || [ -z "$RCLONE_PASS" ]; then
+    echo -e "   ${YELLOW}RCLONE_USER / RCLONE_PASS not set in .env${RESET}"
 else
-    TRANSFERS=$(echo "$STATS" | jq '.transferring | length')
-    SPEED_BPS=$(echo "$STATS" | jq -r '.speed')
-    
-    if [[ "$SPEED_BPS" != "null" ]] && [[ -n "$SPEED_BPS" ]]; then
-       SPEED_MBPS=$(echo "scale=2; $SPEED_BPS / 1048576" | bc)
+    STATS=$(docker exec rclone rclone rc core/stats --rc-user="$RCLONE_USER" --rc-pass="$RCLONE_PASS" 2>/dev/null || true)
+    if [ -z "$STATS" ]; then
+        echo -e "   ${RED}Unable to fetch stats (Rclone API unreachable)${RESET}"
     else
-       SPEED_MBPS="0.00"
-    fi
+        TRANSFERS=$(echo "$STATS" | jq '.transferring | length')
+        SPEED_BPS=$(echo "$STATS" | jq -r '.speed // 0')
+        SPEED_MBPS=$(awk -v b="$SPEED_BPS" 'BEGIN { printf "%.2f", b / 1048576 }')
+        LOCAL_FILES=$(find "$PROJECT_DIR/downloads" -mindepth 1 -maxdepth 1 -not -path '*/.*' 2>/dev/null | wc -l)
 
-    LOCAL_FILES=$(find "$PROJECT_DIR/downloads" -mindepth 1 -maxdepth 1 -not -path '*/.*' 2>/dev/null | wc -l)
+        echo -e "   ${ORANGE}${ICON_FILE}  Local Files  :${RESET} ${WHITE}$LOCAL_FILES items${RESET} (Waiting on SSD)"
+        echo -e "   ${CYAN}${ICON_SPEED}  Upload Speed :${RESET} ${BOLD}${GREEN}$SPEED_MBPS MB/s${RESET}"
 
-    echo -e "   ${ORANGE}${ICON_FILE}  Local Files  :${RESET} ${WHITE}$LOCAL_FILES items${RESET} (Waiting on SSD)"
-    echo -e "   ${CYAN}${ICON_SPEED}  Upload Speed :${RESET} ${BOLD}${GREEN}$SPEED_MBPS MB/s${RESET}"
-    
-    if [ "$TRANSFERS" -gt 0 ]; then
-        echo -e "   ${MAGENTA}🔄  Active Jobs  :${RESET} ${BOLD}$TRANSFERS uploading now${RESET}"
-    else
-        echo -e "   ${GRAY}💤  Active Jobs  : Idle${RESET}"
+        if [ "$TRANSFERS" -gt 0 ]; then
+            echo -e "   ${MAGENTA}🔄  Active Jobs  :${RESET} ${BOLD}$TRANSFERS uploading now${RESET}"
+        else
+            echo -e "   ${GRAY}💤  Active Jobs  : Idle${RESET}"
+        fi
     fi
 fi
 
-# --- 5. ONEDRIVE ---
-echo -e "\n${WHITE}${ICON_ONEDRIVE}  ONEDRIVE CAPACITY${RESET}"
+# --- 5. CLOUD CAPACITY ---
+echo -e "\n${WHITE}${ICON_ONEDRIVE}  CLOUD CAPACITY${RESET}"
 echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
-# Retry loop for stability (3 attempts)
-ERR_LOG=$(mktemp)
-for i in {1..3}; do
-    ABOUT=$(docker exec rclone rclone about onedrive: --config="/config/rclone/rclone.conf" --json 2>"$ERR_LOG")
-    if [ -n "$ABOUT" ]; then break; fi
-    sleep 1
-done
-if [ -n "$ABOUT" ]; then
-    rm -f "$ERR_LOG"
-    O_TOTAL=$(echo "$ABOUT" | jq -r '.total | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
-    O_USED=$(echo "$ABOUT" | jq -r '.used | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
-    O_FREE=$(echo "$ABOUT" | jq -r '.free | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
-    
-    echo -e "   ${GREEN}Total : $O_TOTAL${RESET}   |   ${RED}Used : $O_USED${RESET}   |   ${BLUE}Free : $O_FREE${RESET}"
+CLOUD_REMOTE=""
+if command -v jq >/dev/null 2>&1 && [ -f "$PROJECT_DIR/cloud-destinations.json" ]; then
+    CLOUD_REMOTE=$(jq -r '.destinations[]? | select(.enabled == true and (.remote // "") != "") | (.remote | sub(":$"; ""))' "$PROJECT_DIR/cloud-destinations.json" 2>/dev/null | head -n 1 || true)
+fi
+if [ -z "$CLOUD_REMOTE" ]; then
+    echo -e "   ${GRAY}No enabled destination in cloud-destinations.json${RESET}"
+elif ! command -v jq >/dev/null 2>&1; then
+    echo -e "   ${YELLOW}jq is not installed — skipping capacity check${RESET}"
 else
-    echo -e "   ${RED}${ICON_WARN}  Connection Failed${RESET}"
-    echo "--- Container /config/rclone ---" >> "$ERR_LOG"
-    docker exec rclone ls -la /config/rclone >> "$ERR_LOG" 2>&1
-    echo "--- Host rclone.conf ---" >> "$ERR_LOG"
-    ls -l "$PROJECT_DIR/rclone/rclone.conf" >> "$ERR_LOG" 2>&1
-    echo -e "   ${GRAY}Error Log: $(cat "$ERR_LOG")${RESET}"
-    rm -f "$ERR_LOG"
+    ERR_LOG=$(mktemp)
+    ABOUT=""
+    for i in {1..3}; do
+        ABOUT=$(docker exec rclone rclone about "${CLOUD_REMOTE}:" --config="/config/rclone/rclone.conf" --json 2>"$ERR_LOG" || true)
+        if [ -n "$ABOUT" ]; then break; fi
+        sleep 1
+    done
+    if [ -n "$ABOUT" ]; then
+        rm -f "$ERR_LOG"
+        O_TOTAL=$(echo "$ABOUT" | jq -r '.total | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
+        O_USED=$(echo "$ABOUT" | jq -r '.used | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
+        O_FREE=$(echo "$ABOUT" | jq -r '.free | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
+        echo -e "   ${CYAN}${CLOUD_REMOTE}:${RESET}  ${GREEN}Total : $O_TOTAL${RESET}   |   ${RED}Used : $O_USED${RESET}   |   ${BLUE}Free : $O_FREE${RESET}"
+    else
+        echo -e "   ${RED}${ICON_WARN}  Connection Failed (${CLOUD_REMOTE}:)${RESET}"
+        echo -e "   ${GRAY}Error Log: $(cat "$ERR_LOG")${RESET}"
+        rm -f "$ERR_LOG"
+    fi
 fi
 
 # --- 6. LOGS ---

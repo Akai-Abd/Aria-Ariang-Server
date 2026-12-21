@@ -1,22 +1,42 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   aria2-pro:
     image: baba2580/aria2-pro:latest
     container_name: aria2-pro
-    user: "0:0"
     environment:
-      - RPC_SECRET=${RPC_SECRET}
-      - PUID=${PUID}
-      - PGID=${PGID}
-      - TZ=${TZ}
+      - RPC_SECRET=${RPC_SECRET:?RPC_SECRET must be set in .env}
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-UTC}
+      - RCLONE_RC_URL=http://rclone:5572
+      - RCLONE_USER=${RCLONE_USER:?RCLONE_USER must be set in .env}
+      - RCLONE_PASS=${RCLONE_PASS:?RCLONE_PASS must be set in .env}
+      - BACKUP_DEST=${BACKUP_DEST:-}
+    # Uncomment to enable inbound BitTorrent/DHT peers (also open 6888 TCP/UDP in VPS firewall/VCN)
+    # ports:
+    #   - "6888:6888/tcp"
+    #   - "6888:6888/udp"
     volumes:
       - ./aria2:/config
-      - ./script:/config/script
-      - /var/run/docker.sock:/var/run/docker.sock
+      - ./script:/config/script:ro
       - ./downloads:/downloads
       - ./cloud-destinations.json:/config/cloud-destinations.json:ro
     networks:
       - aria2-net
-    restart: always
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:6800/jsonrpc --post-data='{\"jsonrpc\":\"2.0\",\"id\":\"hc\",\"method\":\"aria2.getVersion\",\"params\":[\"token:'\"$$RPC_SECRET\"'\"]}' | grep -q '\"version\"' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   nginx-proxy:
     image: nginx:alpine
@@ -26,43 +46,79 @@ services:
       - "443:443"
     volumes:
       - ./aria2-nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./ariang:/usr/share/nginx/html:rw
+      - ./ariang:/usr/share/nginx/html:ro
       - ./certs:/etc/nginx/certs:ro
       - ./.htpasswd:/etc/nginx/.htpasswd:ro
-      - certbot-webroot:/var/www/certbot:ro
-      - certbot-certs:/etc/letsencrypt:ro
+    depends_on:
+      aria2-pro:
+        condition: service_started
+      rclone:
+        condition: service_started
+      filebrowser:
+        condition: service_healthy
+      dashboard:
+        condition: service_healthy
     networks:
       - aria2-net
-    restart: always
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "nginx -t >/dev/null 2>&1 || exit 1"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
 
   rclone:
     image: rclone/rclone
     container_name: rclone
     environment:
-      - RCLONE_IGNORE_CHECKSUM=true
-      - RCLONE_CHECKSUM=false
+      - RCLONE_RC_USER=${RCLONE_USER:?RCLONE_USER must be set in .env}
+      - RCLONE_RC_PASS=${RCLONE_PASS:?RCLONE_PASS must be set in .env}
     volumes:
       - ./rclone:/config/rclone
       - ./downloads:/downloads:rw
-    # ponytail: removed host port 5572 — only internal Docker network needs it. Re-expose if debugging rclone externally.
-    command: rcd --rc-web-gui --rc-addr :5572 --rc-user ${RCLONE_USER} --rc-pass ${RCLONE_PASS} --rc-serve --rc-no-auth --timeout 10m --contimeout 10m --drive-chunk-size 128M --transfers 4 --buffer-size 64M --checkers 8 --low-level-retries 10
+    # Tuned safely for 1-2 GB RAM VPS instances; override via .env on larger servers.
+    command: >-
+      rcd
+      --rc-web-gui
+      --rc-web-gui-no-open-browser
+      --rc-addr :5572
+      --rc-serve
+      --timeout 10m
+      --contimeout 10m
+      --drive-chunk-size ${RCLONE_DRIVE_CHUNK_SIZE:-32M}
+      --transfers ${RCLONE_TRANSFERS:-2}
+      --buffer-size ${RCLONE_BUFFER_SIZE:-16M}
+      --checkers ${RCLONE_CHECKERS:-4}
+      --low-level-retries 10
     networks:
       - aria2-net
-    restart: always
+    restart: unless-stopped
+    mem_limit: 640m
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "rclone rc core/noop --rc-addr=http://127.0.0.1:5572 --rc-user=\"$$RCLONE_RC_USER\" --rc-pass=\"$$RCLONE_RC_PASS\" >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   filebrowser:
     image: filebrowser/filebrowser
     container_name: filebrowser
-    user: "${PUID}:${PGID}"
+    user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       - FB_BASEURL=/download
     volumes:
       - ./filebrowser.db:/database/filebrowser.db
-      - ./settings.json:/config/settings.json
+      - ./settings.json:/config/settings.json:ro
       - ./downloads:/srv
     networks:
       - aria2-net
-    restart: always
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:80/download/ || exit 1"]
       interval: 30s
@@ -72,52 +128,56 @@ services:
   portainer:
     image: portainer/portainer-ce:lts
     container_name: portainer
-    command: -H unix:///var/run/docker.sock -b /portainer/ --no-setup-token
+    command: -H unix:///var/run/docker.sock -b /portainer/
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - portainer_data:/data
     networks:
       - aria2-net
-    restart: always
-    # ponytail: no healthcheck — portainer:lts has no /bin/sh
+    restart: unless-stopped
+    mem_limit: 192m
+    logging: *default-logging
+    # No healthcheck: portainer:lts distroless image has no /bin/sh
 
   dashboard:
     image: baba2580/nexly-dashboard:latest
     container_name: nexly-dashboard
+    user: "${PUID:-1000}:${PGID:-1000}"
     restart: unless-stopped
     environment:
       - ARIA2_URL=http://aria2-pro:6800/jsonrpc
-      - ARIA2_SECRET=${RPC_SECRET}
+      - ARIA2_SECRET=${RPC_SECRET:?RPC_SECRET must be set in .env}
       - RCLONE_URL=http://rclone:5572
-      - RCLONE_USER=${RCLONE_USER}
-      - RCLONE_PASS=${RCLONE_PASS}
+      - RCLONE_USER=${RCLONE_USER:?RCLONE_USER must be set in .env}
+      - RCLONE_PASS=${RCLONE_PASS:?RCLONE_PASS must be set in .env}
+      - FILEBROWSER_URL=http://filebrowser:80/download/
+      - PORTAINER_URL=http://portainer:9000
     volumes:
       - /proc:/host/proc:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /etc/hostname:/host/etc/hostname:ro
       - ./aria2/upload.log:/logs/upload.log:rw
       - ./downloads:/data:ro
-      - /etc/os-release:/host/os-release:ro
       - ./cloud-destinations.json:/config/cloud-destinations.json:rw
       - ./rclone:/config/rclone:rw
-      - ./dashboard/public:/app/public:ro
+    depends_on:
+      aria2-pro:
+        condition: service_started
+      rclone:
+        condition: service_started
     networks:
       - aria2-net
+    mem_limit: 256m
+    logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/ || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health >/dev/null 2>&1 || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 10s
 
-  certbot:
-    image: certbot/certbot
-    container_name: certbot
-    volumes:
-      - certbot-webroot:/var/www/certbot
-      - certbot-certs:/etc/letsencrypt
-    # ponytail: runs once then exits. Renew via: docker compose run certbot renew
-    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'"
-    networks:
-      - aria2-net
-    restart: unless-stopped
+  # Note: Certbot is omitted because production uses a Cloudflare Origin CA cert (valid until 2040).
+  # If you stop proxying through Cloudflare, add a certbot service + reload hook for nginx-proxy.
 
 networks:
   aria2-net:
@@ -126,5 +186,3 @@ networks:
 
 volumes:
   portainer_data:
-  certbot-webroot:
-  certbot-certs:

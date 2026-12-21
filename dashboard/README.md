@@ -73,10 +73,10 @@ docker run -d \
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `ARIA2_URL` | `http://aria2-pro:6800/jsonrpc` | Aria2 JSON-RPC endpoint |
-| `ARIA2_SECRET` | `654550` | Aria2 RPC token / password |
+| `ARIA2_SECRET` | *(required)* | Aria2 RPC token / password |
 | `RCLONE_URL` | `http://rclone:5572` | Rclone RC API endpoint |
-| `RCLONE_USER` | `admin` | Rclone RC authentication username |
-| `RCLONE_PASS` | `654550` | Rclone RC authentication password |
+| `RCLONE_USER` | *(required)* | Rclone RC authentication username |
+| `RCLONE_PASS` | *(required)* | Rclone RC authentication password |
 | `FILEBROWSER_URL`| `http://filebrowser:80` | FileBrowser healthcheck endpoint |
 | `PORTAINER_URL` | `http://portainer:9000` | Portainer healthcheck endpoint |
 

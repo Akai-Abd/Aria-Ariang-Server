@@ -4,30 +4,36 @@ const socketIo = require('socket.io');
 const axios = require('axios');
 const cors = require('cors');
 const fs = require('fs');
-const { exec } = require('child_process');
-
-/* ... Imports ... */
+const path = require('path');
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+const ALLOWED_ORIGIN = process.env.CORS_ORIGIN || false;
+app.use(cors({ origin: ALLOWED_ORIGIN }));
+app.use(express.json({ limit: '1mb' }));
 app.use(express.static('public'));
 
 const server = http.createServer(app);
-const io = socketIo(server, { cors: { origin: "*" } });
+const io = socketIo(server, { cors: { origin: ALLOWED_ORIGIN } });
 
 // Globals
 global.ticks = 0;
 
-// Configuration
+// Configuration — fail fast if required secrets are missing
 const ARIA2_URL = process.env.ARIA2_URL || 'http://aria2-pro:6800/jsonrpc';
-const ARIA2_SECRET = process.env.ARIA2_SECRET || '654550';
+const ARIA2_SECRET = process.env.ARIA2_SECRET;
 const RCLONE_URL = process.env.RCLONE_URL || 'http://rclone:5572';
-const RCLONE_USER = process.env.RCLONE_USER || 'admin';
-const RCLONE_PASS = process.env.RCLONE_PASS || '654550';
+const RCLONE_USER = process.env.RCLONE_USER;
+const RCLONE_PASS = process.env.RCLONE_PASS;
+
+const missingVars = ['ARIA2_SECRET', 'RCLONE_USER', 'RCLONE_PASS'].filter((k) => !process.env[k]);
+if (missingVars.length > 0) {
+    console.error(`[FATAL] Missing required environment variables: ${missingVars.join(', ')}`);
+    process.exit(1);
+}
 
 const LOG_FILE = process.env.LOG_FILE || (fs.existsSync('/logs/upload.log') ? '/logs/upload.log' : './aria2/upload.log');
-const CLOUD_DEST_FILE = '/config/cloud-destinations.json';
+const CLOUD_DEST_FILE = process.env.CLOUD_DEST_FILE || '/config/cloud-destinations.json';
+const DISK_PATH = process.env.DISK_PATH || (fs.existsSync('/data') ? '/data' : '/logs');
 
 console.log(`Starting Dashboard...`);
 console.log(`Aria2: ${ARIA2_URL}`);
@@ -54,28 +60,25 @@ try {
     if (fs.existsSync(LOG_FILE)) lastLogSize = fs.statSync(LOG_FILE).size;
 } catch (e) { }
 
-if (fs.existsSync(LOG_FILE)) {
-    console.log(`Watching log file: ${LOG_FILE} (size: ${lastLogSize})`);
-    fs.watchFile(LOG_FILE, { interval: 1000 }, (curr, prev) => {
-        if (curr.size > lastLogSize) {
-            const stream = fs.createReadStream(LOG_FILE, { start: lastLogSize, end: curr.size, encoding: 'utf8' });
-            let buffer = '';
-            stream.on('data', chunk => { buffer += chunk; });
-            stream.on('end', () => {
-                const lines = buffer.split('\n')
-                    .map(l => l.replace(/(?:\x1b|\\e)\[[0-9;]*[a-zA-Z]/g, '').trim())
-                    .filter(Boolean);
-                lines.forEach(line => io.emit('log', line));
-            });
-            lastLogSize = curr.size;
-        } else if (curr.size < lastLogSize) {
-            // File rotated or truncated
-            lastLogSize = curr.size;
-        }
-    });
-} else {
-    console.warn(`Log file not found at ${LOG_FILE}`);
-}
+console.log(`Watching log file: ${LOG_FILE} (initial size: ${lastLogSize})`);
+fs.watchFile(LOG_FILE, { interval: 1000 }, (curr) => {
+    if (curr.size > lastLogSize) {
+        const stream = fs.createReadStream(LOG_FILE, { start: lastLogSize, end: curr.size - 1, encoding: 'utf8' });
+        let buffer = '';
+        stream.on('data', chunk => { buffer += chunk; });
+        stream.on('error', err => console.error('[LOGS] Stream read error:', err.message));
+        stream.on('end', () => {
+            const lines = buffer.split('\n')
+                .map(l => l.replace(/(?:\x1b|\\e)\[[0-9;]*[a-zA-Z]/g, '').trim())
+                .filter(Boolean);
+            lines.forEach(line => io.emit('log', line));
+        });
+        lastLogSize = curr.size;
+    } else if (curr.size < lastLogSize) {
+        // File truncated (copytruncate rotation or manual clear)
+        lastLogSize = curr.size;
+    }
+});
 
 async function callAria2(method, params = []) {
     try {
@@ -110,8 +113,8 @@ async function callRclone(endpoint, data = {}) {
         const response = await axios.post(`${RCLONE_URL}/${endpoint}`, payload, config);
         return response.data;
     } catch (error) {
-        // Suppress EOF errors which are just empty stats
-        if (error.response && error.response.status === 400 && error.response.data && error.response.data.error.includes('EOF')) {
+        const errMsg = error.response?.data?.error;
+        if (error.response?.status === 400 && typeof errMsg === 'string' && errMsg.includes('EOF')) {
             return null;
         }
         console.error(`[ERROR] Rclone ${endpoint} failed: ${error.message}`);
@@ -119,10 +122,19 @@ async function callRclone(endpoint, data = {}) {
     }
 }
 
-// CACHE FOR STATIC INFO
+// CACHE FOR STATIC INFO & THROTTLED CHECKS
 let cachedStaticInfo = null;
 let cachedDiskInfo = { usedPercent: 0, free: '0G', total: '0G' };
 let lastDiskCheck = 0;
+let cachedHealth = { aria2: false, rclone: false, filebrowser: false, portainer: false };
+let lastHealthCheck = 0;
+let cachedAriaTrackerCount = 0;
+let lastAriaTrackerCheck = 0;
+let lastLoggedTrackerCount = -1;
+
+function formatDiskGb(bytes) {
+    return (bytes / 1024 / 1024 / 1024).toFixed(1) + 'G';
+}
 
 function getStaticSystemInfo() {
     if (cachedStaticInfo) return cachedStaticInfo;
@@ -171,10 +183,11 @@ async function getSystemStats() {
         hostname: staticInfo.hostname
     };
 
-    // 2. CPU Load (Dynamic)
+    // 2. CPU Load (Dynamic, normalized by actual core count)
     try {
-        const loadAvg = fs.readFileSync('/host/proc/loadavg', 'utf8').split(' ')[0];
-        stats.cpu.load = Math.min(Math.floor(parseFloat(loadAvg) * 50), 100);
+        const loadAvg = parseFloat(fs.readFileSync('/host/proc/loadavg', 'utf8').split(' ')[0]);
+        const cores = Math.max(staticInfo.cores || 1, 1);
+        stats.cpu.load = Math.min(Math.floor((loadAvg / cores) * 100), 100);
     } catch (e) { }
 
     // 3. RAM Info
@@ -193,21 +206,23 @@ async function getSystemStats() {
         }
     } catch (e) { }
 
-    // 4. Disk Info (Throttled - Check every 10 seconds)
+    // 4. Disk Info (Throttled every 10s, native statfs — no shell exec)
     const now = Date.now();
     if (now - lastDiskCheck > 10000) {
         lastDiskCheck = now;
-        exec('df -h /logs', (err, stdout) => {
-            if (!err) {
-                const lines = stdout.trim().split('\n');
-                if (lines.length > 1) {
-                    const parts = lines[1].replace(/\s+/g, ' ').split(' ');
-                    cachedDiskInfo.total = parts[1];
-                    cachedDiskInfo.free = parts[3];
-                    cachedDiskInfo.usedPercent = parseInt(parts[4].replace('%', ''));
-                }
-            }
-        });
+        try {
+            const s = await fs.promises.statfs(DISK_PATH);
+            const total = s.blocks * s.bsize;
+            const free = s.bavail * s.bsize;
+            const used = total - free;
+            cachedDiskInfo = {
+                total: formatDiskGb(total),
+                free: formatDiskGb(free),
+                usedPercent: total > 0 ? Math.round((used / total) * 100) : 0
+            };
+        } catch (e) {
+            console.error('[DISK] statfs failed:', e.message);
+        }
     }
 
     return stats;
@@ -216,45 +231,30 @@ async function getSystemStats() {
 const SERVICES = {
     aria2: ARIA2_URL,
     rclone: RCLONE_URL,
-    filebrowser: process.env.FILEBROWSER_URL || 'http://filebrowser:80',
+    filebrowser: process.env.FILEBROWSER_URL || 'http://filebrowser:80/download/',
     portainer: process.env.PORTAINER_URL || 'http://portainer:9000'
 };
 
 async function checkServiceHealth() {
-    const health = {};
-    const timeout = 1000;
+    const now = Date.now();
+    if (now - lastHealthCheck < 10000) return cachedHealth;
+    lastHealthCheck = now;
 
-    // Aria2 (JSON-RPC)
-    try {
-        await axios.post(SERVICES.aria2, { jsonrpc: '2.0', method: 'aria2.getVersion', id: 'health', params: [`token:${ARIA2_SECRET}`] }, { timeout });
-        health.aria2 = true;
-    } catch (e) { health.aria2 = false; }
+    const timeout = 1500;
+    const checks = await Promise.allSettled([
+        axios.post(SERVICES.aria2, { jsonrpc: '2.0', method: 'aria2.getVersion', id: 'health', params: [`token:${ARIA2_SECRET}`] }, { timeout }),
+        axios.post(`${SERVICES.rclone}/core/version`, {}, { timeout, auth: { username: RCLONE_USER, password: RCLONE_PASS } }),
+        axios.head(SERVICES.filebrowser, { timeout }).catch(e => { if (e.response) return true; throw e; }),
+        axios.head(SERVICES.portainer, { timeout }).catch(e => { if (e.response) return true; throw e; })
+    ]);
 
-    // Rclone (API)
-    try {
-        await axios.post(`${SERVICES.rclone}/core/version`, {}, { timeout, auth: { username: RCLONE_USER, password: RCLONE_PASS } });
-        health.rclone = true;
-    } catch (e) { health.rclone = false; }
-
-    // FileBrowser (HTTP Head)
-    try {
-        await axios.head(SERVICES.filebrowser, { timeout });
-        health.filebrowser = true;
-    } catch (e) {
-        if (e.response) health.filebrowser = true;
-        else health.filebrowser = false;
-    }
-
-    // Portainer (HTTP Head)
-    try {
-        await axios.head(SERVICES.portainer, { timeout });
-        health.portainer = true;
-    } catch (e) {
-        if (e.response) health.portainer = true;
-        else health.portainer = false;
-    }
-
-    return health;
+    cachedHealth = {
+        aria2: checks[0].status === 'fulfilled',
+        rclone: checks[1].status === 'fulfilled',
+        filebrowser: checks[2].status === 'fulfilled',
+        portainer: checks[3].status === 'fulfilled'
+    };
+    return cachedHealth;
 }
 
 async function fetchStats() {
@@ -294,18 +294,21 @@ async function fetchStats() {
         });
     }
 
-    // Tracker Stats
-    const ariaOptions = await callAria2('getGlobalOption');
-    if (ariaOptions && ariaOptions.result && ariaOptions.result['bt-tracker']) {
-        const trackers = ariaOptions.result['bt-tracker'].split(',');
-        // Only log if changed to reduce noise, or first time
-        if (stats.trackers.active !== trackers.length) {
-            console.log(`[INFO] Trackers updated: ${trackers.length}`);
+    // Tracker Stats (cached 60s; log only when count changes)
+    const now = Date.now();
+    if (now - lastAriaTrackerCheck > 60000) {
+        lastAriaTrackerCheck = now;
+        const ariaOptions = await callAria2('getGlobalOption');
+        if (ariaOptions?.result?.['bt-tracker']) {
+            const count = ariaOptions.result['bt-tracker'].split(',').filter(Boolean).length;
+            cachedAriaTrackerCount = count;
+            if (lastLoggedTrackerCount !== count) {
+                console.log(`[INFO] Trackers loaded in Aria2: ${count}`);
+                lastLoggedTrackerCount = count;
+            }
         }
-        stats.trackers.active = trackers.length;
-    } else {
-        // console.warn('[WARN] No trackers found in global options');
     }
+    stats.trackers.active = cachedAriaTrackerCount;
 
     // Rclone Logic
     const rcloneStats = await callRclone('core/stats');
@@ -418,7 +421,8 @@ async function cleanupDeadTrackers(gid = null) {
     let totalRemoved = 0;
 
     try {
-        const downloads = gid ? [{ gid }] : (await callAria2('tellActive', [['gid']])).result;
+        const activeRes = gid ? null : await callAria2('tellActive', [['gid']]);
+        const downloads = gid ? [{ gid }] : activeRes?.result;
         if (!downloads) return 0;
 
         for (const download of downloads) {
@@ -641,12 +645,23 @@ app.post('/api/cloud/destinations', (req, res) => {
     res.json({ success: true, id });
 });
 
-// Update a cloud destination
+// Update a cloud destination (whitelisted fields only)
 app.put('/api/cloud/destinations/:id', (req, res) => {
     const data = readCloudDestinations();
     const idx = data.destinations.findIndex(d => d.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Not found' });
-    Object.assign(data.destinations[idx], req.body);
+    const allowed = ['name', 'remote', 'path', 'enabled', 'icon'];
+    for (const key of allowed) {
+        if (Object.prototype.hasOwnProperty.call(req.body, key)) {
+            if (key === 'enabled' && typeof req.body[key] !== 'boolean') {
+                return res.status(400).json({ error: 'enabled must be a boolean' });
+            }
+            if (key !== 'enabled' && typeof req.body[key] !== 'string') {
+                return res.status(400).json({ error: `${key} must be a string` });
+            }
+            data.destinations[idx][key] = req.body[key];
+        }
+    }
     writeCloudDestinations(data);
     res.json({ success: true });
 });
@@ -696,12 +711,23 @@ app.get('/api/cloud/rclone-config', (req, res) => {
     }
 });
 
-// Update raw rclone.conf content
+// Update raw rclone.conf content (validated INI structure, backup, atomic rename)
 app.post('/api/cloud/rclone-config', (req, res) => {
     try {
         const { config } = req.body;
         if (typeof config !== 'string') return res.status(400).json({ error: 'config must be string' });
-        fs.writeFileSync(RCLONE_CONF_FILE, config, 'utf8');
+        const trimmed = config.trim();
+        if (trimmed.length > 0 && !/^\s*\[[A-Za-z0-9_.-]+\]\s*$/m.test(trimmed)) {
+            return res.status(400).json({ error: 'Invalid rclone.conf: must contain at least one [remote] section header' });
+        }
+        const dir = path.dirname(RCLONE_CONF_FILE);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        if (fs.existsSync(RCLONE_CONF_FILE)) {
+            fs.copyFileSync(RCLONE_CONF_FILE, `${RCLONE_CONF_FILE}.bak`);
+        }
+        const tmpFile = `${RCLONE_CONF_FILE}.tmp-${process.pid}`;
+        fs.writeFileSync(tmpFile, config, { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(tmpFile, RCLONE_CONF_FILE);
         res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -762,15 +788,29 @@ app.delete('/api/logs', (req, res) => {
     }
 });
 
-// OPTIMIZED POLLING INTERVAL (2 seconds instead of 1)
+// Health check endpoint (used by Docker healthcheck)
+app.get('/api/health', (req, res) => {
+    res.json({ status: 'ok', uptime: process.uptime() });
+});
+
+// OPTIMIZED POLLING INTERVAL (2s, guarded against overlap and skipped when idle)
+let isPolling = false;
 setInterval(async () => {
-    global.ticks++;
-    const data = await fetchStats();
-    io.emit('update', data);
+    if (isPolling || io.engine.clientsCount === 0) return;
+    isPolling = true;
+    try {
+        global.ticks++;
+        const data = await fetchStats();
+        io.emit('update', data);
+    } catch (e) {
+        console.error('[POLL] fetchStats failed:', e.message);
+    } finally {
+        isPolling = false;
+    }
 }, 2000);
 
 io.on('connection', (socket) => {
-    fetchStats().then(data => socket.emit('update', data));
+    fetchStats().then(data => socket.emit('update', data)).catch(() => {});
     socket.emit('logs:init', getRecentLogs(50));
 });
 

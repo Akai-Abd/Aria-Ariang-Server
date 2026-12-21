@@ -1,41 +1,77 @@
 #!/usr/bin/env bash
-# Backs up critical config files to OneDrive via Rclone RC API
+# Backs up non-secret config files to cloud storage via Rclone RC API
 # Run manually or via cron: 0 3 * * * /config/script/backup.sh
 set -euo pipefail
 
-RCLONE_RC_URL="http://rclone:5572"
-RCLONE_AUTH="admin:654550"
-BACKUP_DIR="/tmp/aria2-backup"
-REMOTE_DEST="onedrive:Aria2Backups"
+RCLONE_RC_URL="${RCLONE_RC_URL:-http://rclone:5572}"
+RCLONE_USER="${RCLONE_USER:-}"
+RCLONE_PASS="${RCLONE_PASS:-}"
+CLOUD_DEST_FILE="${CLOUD_DEST_FILE:-/config/cloud-destinations.json}"
+BACKUP_DIR="$(mktemp -d /tmp/aria2-backup.XXXXXX)"
 DATE=$(date +%Y%m%d)
+
+trap 'rm -rf "$BACKUP_DIR"' EXIT
 
 log() { echo "$(date) [BACKUP] $1"; }
 
-log "Starting config backup..."
-
-rm -rf "$BACKUP_DIR"
-mkdir -p "$BACKUP_DIR"
-
-# Copy config files (skip large/binary/sensitive tokens)
-cp /config/aria2.conf "$BACKUP_DIR/" 2>/dev/null || true
-cp /config/script.conf "$BACKUP_DIR/" 2>/dev/null || true
-cp /config/script/upload.sh "$BACKUP_DIR/" 2>/dev/null || true
-cp /config/script/delete.sh "$BACKUP_DIR/" 2>/dev/null || true
-cp /config/script/clean.sh "$BACKUP_DIR/" 2>/dev/null || true
-cp /config/script/tracker.sh "$BACKUP_DIR/" 2>/dev/null || true
-
-log "Files collected. Uploading to $REMOTE_DEST/$DATE ..."
-
-RESPONSE=$(curl -fsS -u "$RCLONE_AUTH" \
-    -H "Content-Type: application/json" \
-    -d "{\"srcFs\":\"$BACKUP_DIR\",\"dstFs\":\"$REMOTE_DEST/$DATE\"}" \
-    "$RCLONE_RC_URL/sync/copy" || true)
-
-if echo "$RESPONSE" | jq -e '.jobid' >/dev/null 2>&1; then
-    log "Backup uploaded successfully to $REMOTE_DEST/$DATE"
-else
-    log "ERROR: Backup upload failed: $RESPONSE"
+if [ -z "$RCLONE_USER" ] || [ -z "$RCLONE_PASS" ]; then
+    log "ERROR: RCLONE_USER and RCLONE_PASS must be set."
+    exit 1
 fi
 
-rm -rf "$BACKUP_DIR"
-log "Backup complete."
+if ! command -v jq >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+    log "ERROR: jq and curl are required."
+    exit 1
+fi
+
+# Resolve backup destination: explicit BACKUP_DEST env var or first enabled remote
+REMOTE_DEST="${BACKUP_DEST:-}"
+if [ -z "$REMOTE_DEST" ] && [ -f "$CLOUD_DEST_FILE" ]; then
+    FIRST_REMOTE=$(jq -r '.destinations[]? | select(.enabled == true and (.remote // "") != "") | (.remote | sub(":$"; ""))' "$CLOUD_DEST_FILE" 2>/dev/null | head -n 1 || true)
+    if [ -n "$FIRST_REMOTE" ]; then
+        REMOTE_DEST="${FIRST_REMOTE}:Aria2Backups"
+    fi
+fi
+
+if [ -z "$REMOTE_DEST" ]; then
+    log "ERROR: No backup destination configured (set BACKUP_DEST or enable a destination in $CLOUD_DEST_FILE)."
+    exit 1
+fi
+
+log "Starting config backup..."
+
+# Collect configs (redact secrets like rpc-secret; skip large tracker list)
+if [ -f /config/aria2.conf ]; then
+    sed -E 's/^(rpc-secret=).*/\1[REDACTED]/; /^bt-tracker=/d' /config/aria2.conf > "$BACKUP_DIR/aria2.conf.sanitized"
+fi
+[ -f /config/script.conf ] && cp /config/script.conf "$BACKUP_DIR/"
+[ -f "$CLOUD_DEST_FILE" ] && cp "$CLOUD_DEST_FILE" "$BACKUP_DIR/"
+for s in upload.sh delete.sh clean.sh tracker.sh backup.sh core; do
+    [ -f "/config/script/$s" ] && cp "/config/script/$s" "$BACKUP_DIR/"
+done
+
+TARGET_DEST="${REMOTE_DEST%/}/${DATE}"
+log "Files collected. Uploading to $TARGET_DEST ..."
+
+PAYLOAD=$(jq -n \
+    --arg srcFs "$BACKUP_DIR" \
+    --arg dstFs "$TARGET_DEST" \
+    '{srcFs:$srcFs,dstFs:$dstFs}')
+
+RAW_RESP=$(curl -sS -u "${RCLONE_USER}:${RCLONE_PASS}" \
+    -H "Content-Type: application/json" \
+    --data-binary "$PAYLOAD" \
+    -w '\n%{http_code}' \
+    "${RCLONE_RC_URL}/sync/copy" 2>&1 || true)
+
+HTTP_CODE=$(printf '%s\n' "$RAW_RESP" | tail -n 1)
+BODY=$(printf '%s\n' "$RAW_RESP" | sed '$d')
+
+if [[ "$HTTP_CODE" =~ ^2[0-9][0-9]$ ]] && ! jq -e '.error // empty' <<< "$BODY" >/dev/null 2>&1; then
+    log "Backup uploaded successfully to $TARGET_DEST (HTTP $HTTP_CODE)"
+    log "Backup complete."
+    exit 0
+else
+    log "ERROR: Backup upload failed (HTTP ${HTTP_CODE:-none}): ${BODY:-$RAW_RESP}"
+    exit 1
+fi

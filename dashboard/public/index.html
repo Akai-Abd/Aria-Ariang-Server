@@ -786,7 +786,7 @@
             <div class="logo">NEXLY <span style="color:var(--neon-blue)">LIVE</span></div>
 
             <div class="header-badges">
-                <a href="https://nexly.dpdns.org/" target="_blank" class="service-badge-header" id="svc-aria2">
+                <a href="/" target="_blank" class="service-badge-header" id="svc-aria2">
                     <span class="icon">⬇</span>
                     <span class="name">ARIA2:</span>
                     <span class="status">OFFLINE</span>
@@ -1068,8 +1068,17 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
         }
 
         // Helpers
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[ch]));
+        }
         function formatBytes(bytes) {
-            if (bytes === 0) return '0 B';
+            if (!bytes) return '0 B';
             const k = 1024;
             const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
             const i = Math.floor(Math.log(bytes) / Math.log(k));
@@ -1101,8 +1110,11 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
             while (elLogs.childElementCount > 50) elLogs.removeChild(elLogs.firstChild);
         }
 
+        // Load logs on initial page load only if socket hasn't populated them yet
+        let logsInitialized = false;
         socket.on('logs:init', (lines) => {
             if (Array.isArray(lines) && lines.length > 0) {
+                logsInitialized = true;
                 elLogs.innerHTML = '';
                 lines.forEach(renderLogLine);
             }
@@ -1116,16 +1128,19 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
             elLogs.innerHTML = '<div class="log-line" style="color: var(--text-dim)">Logs cleared. Waiting for new logs...</div>';
         });
 
-        // Load logs immediately on page load / refresh
-        fetch('./api/logs')
-            .then(res => res.json())
-            .then(data => {
-                if (data && Array.isArray(data.logs) && data.logs.length > 0) {
-                    elLogs.innerHTML = '';
-                    data.logs.forEach(renderLogLine);
-                }
-            })
-            .catch(() => {});
+        setTimeout(() => {
+            if (logsInitialized) return;
+            fetch('./api/logs')
+                .then(res => res.json())
+                .then(data => {
+                    if (!logsInitialized && data && Array.isArray(data.logs) && data.logs.length > 0) {
+                        logsInitialized = true;
+                        elLogs.innerHTML = '';
+                        data.logs.forEach(renderLogLine);
+                    }
+                })
+                .catch(() => {});
+        }, 1200);
 
         // Clear logs button handler
         const elClearLogs = document.getElementById('clear-logs-btn');
@@ -1156,7 +1171,6 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
             const up = data.network.up;
             elDown.textContent = formatSpeed(down);
             elUp.textContent = formatSpeed(up);
-            elRing.style.transform = `rotate(${Date.now() / 20}deg)`;
             elRing.style.borderTopColor = down > 0 ? '#00f3ff' : '#333';
             elRing.style.borderRightColor = up > 0 ? '#bc13fe' : '#333';
 
@@ -1202,17 +1216,21 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
                 items.forEach(t => {
                     const item = document.createElement('div');
                     item.className = 'transfer-item';
+                    const safeName = escapeHtml(t.name);
+                    const safeSize = escapeHtml(t.size);
+                    const safeProgress = Math.max(0, Math.min(100, Number(t.progress) || 0));
+                    const progressText = t.progress === -1 ? 'calculating...' : safeProgress.toFixed(1) + '%';
                     item.innerHTML = `
-                        <div class="transfer-name" title="${t.name}">
-                            ${t.name}
+                        <div class="transfer-name" title="${safeName}">
+                            ${safeName}
                         </div>
                         <div class="progress-track">
-                            <div class="progress-fill" style="width:${t.progress}%; background-color:${color}; box-shadow:0 0 10px ${color};"></div>
+                            <div class="progress-fill" style="width:${safeProgress}%; background-color:${color}; box-shadow:0 0 10px ${color};"></div>
                         </div>
                         <div class="transfer-meta">
-                            <span>${t.size}</span>
-                            <span style="color:${color}">${t.progress === -1 ? 'calculating...' : t.progress.toFixed(1) + '%'}</span>
-                            <span>${formatByteSpeed(t.speed)}/s</span>
+                            <span>${safeSize}</span>
+                            <span style="color:${color}">${progressText}</span>
+                            <span>${escapeHtml(formatByteSpeed(t.speed))}/s</span>
                         </div>`;
                     container.appendChild(item);
                 });
@@ -1232,18 +1250,20 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
             renderList(elDownList, data.activeTransfers.downloads, 'var(--neon-blue)');
             renderList(elUpList, data.activeTransfers.uploads, 'var(--neon-pink)');
 
-            // Custom OS Display requested by user - Dynamic update disabled
-            // elOs.textContent = data.system.os || 'Linux';
-            // if (data.system.hostname) document.getElementById('os-hostname').textContent = data.system.hostname;
+            if (data.system.os) elOs.textContent = data.system.os;
+            if (data.system.hostname && data.system.hostname !== 'Unknown') {
+                document.getElementById('os-hostname').textContent = data.system.hostname;
+            }
 
             if (data.system.cpu) {
-                // elCpuModel.textContent = data.system.cpu.model || 'Unknown'; 
-                document.getElementById('cpu-cores').textContent = data.system.cpu.cores || 4;
+                if (data.system.cpu.model && data.system.cpu.model !== 'Unknown CPU') {
+                    elCpuModel.textContent = data.system.cpu.model;
+                }
+                document.getElementById('cpu-cores').textContent = data.system.cpu.cores || 1;
                 elCpuText.textContent = `${data.system.cpu.load}% Load`;
                 elCpuBar.style.width = `${data.system.cpu.load}%`;
                 elCpuBar.style.background = data.system.cpu.load > 80 ? '#ff0055' : '#f1c40f';
             }
-            if (data.system.ram) { elRamText.textContent = `${data.system.ram.used}/${data.system.ram.total}`; elRamPercent.textContent = `${data.system.ram.usedPercent}% Used`; elRamBar.style.width = `${data.system.ram.usedPercent}%`; }
             if (data.system.ram) { elRamText.textContent = `${data.system.ram.used}/${data.system.ram.total}`; elRamPercent.textContent = `${data.system.ram.usedPercent}% Used`; elRamBar.style.width = `${data.system.ram.usedPercent}%`; }
             if (data.system.disk) { elDiskText.textContent = `${data.system.disk.free} Free`; elDiskTotal.textContent = `Total: ${data.system.disk.total}`; elDiskBar.style.width = `${data.system.disk.usedPercent}%`; elDiskBar.style.background = data.system.disk.usedPercent > 80 ? '#ff0055' : 'var(--neon-pink)'; }
 
@@ -1253,10 +1273,9 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
             updateServiceBadge('svc-files', data.services?.filebrowser);
             updateServiceBadge('svc-portainer', data.services?.portainer);
 
-            // Update Trackers
+            // Show loaded Aria2 tracker count (stable count comes from /api/tracker-health)
             if (data.trackers) {
-                document.getElementById('tracker-active').textContent = `● ${data.trackers.active} Active`;
-                document.getElementById('tracker-dead').textContent = `● ${data.trackers.dead} Dead`;
+                document.getElementById('tracker-active').textContent = `● ${data.trackers.active} Loaded`;
             }
         });
 
@@ -1359,8 +1378,7 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
                     const response = await fetch('./api/tracker-health');
                     const data = await response.json();
 
-                    elActive.textContent = `● ${data.working} Working`;
-                    elDead.textContent = `● ${data.dead} Dead`;
+                    elDead.textContent = `● ${data.working} Stable API`;
 
                     console.log('[TRACKER HEALTH]', data);
                 } catch (error) {
@@ -1478,7 +1496,13 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
                 try {
                     const res = await fetch('./api/cloud/remotes');
                     const data = await res.json();
-                    remoteSelect.innerHTML = data.remotes.map(r => `<option value="${r.name}">${r.name} (${r.type})</option>`).join('');
+                    remoteSelect.innerHTML = '';
+                    (data.remotes || []).forEach(r => {
+                        const opt = document.createElement('option');
+                        opt.value = r.name;
+                        opt.textContent = `${r.name} (${r.type})`;
+                        remoteSelect.appendChild(opt);
+                    });
                 } catch(e) { remoteSelect.innerHTML = '<option>Error loading</option>'; }
             }
 
@@ -1486,22 +1510,47 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
                 try {
                     const res = await fetch('./api/cloud/destinations');
                     const data = await res.json();
-                    if (!data.destinations.length) {
+                    if (!data.destinations || !data.destinations.length) {
                         list.innerHTML = '<div style="text-align:center; color:var(--text-dim); padding:20px; font-style:italic;">No destinations configured. Add one below.</div>';
                         return;
                     }
-                    list.innerHTML = data.destinations.map(d => `
-                        <div style="display:flex; align-items:center; gap:12px; padding:12px; margin-bottom:8px; background:rgba(0,0,0,0.2); border:1px solid ${d.enabled ? 'rgba(0,255,157,0.2)' : 'rgba(255,255,255,0.05)'}; border-radius:4px; border-left:3px solid ${d.enabled ? 'var(--neon-green)' : 'var(--text-dim)'}; transition:all 0.2s;">
-                            <span style="font-size:20px;">${d.icon || '☁️'}</span>
-                            <div style="flex:1;">
-                                <div style="font-family:'Inter',sans-serif; font-size:13px; font-weight:600;">${d.name}</div>
-                                <div style="font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--text-dim);">${d.remote}:${d.path || '/'}</div>
-                            </div>
-                            <button onclick="toggleCloudDest('${d.id}', ${!d.enabled})" style="background:${d.enabled ? 'rgba(0,255,157,0.15)' : 'rgba(255,255,255,0.05)'}; border:1px solid ${d.enabled ? 'var(--neon-green)' : 'rgba(255,255,255,0.1)'}; color:${d.enabled ? 'var(--neon-green)' : 'var(--text-dim)'}; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;">${d.enabled ? '● ON' : '○ OFF'}</button>
-                            <button onclick="testCloudDest('${d.remote}','${d.path || ''}')" style="background:rgba(0,243,255,0.1); border:1px solid rgba(0,243,255,0.3); color:var(--neon-blue); padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;">TEST</button>
-                            <button onclick="deleteCloudDest('${d.id}')" style="background:rgba(255,0,85,0.1); border:1px solid rgba(255,0,85,0.3); color:#ff0055; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;">✕</button>
-                        </div>
-                    `).join('');
+                    list.innerHTML = '';
+                    data.destinations.forEach(d => {
+                        const row = document.createElement('div');
+                        row.style.cssText = `display:flex; align-items:center; gap:12px; padding:12px; margin-bottom:8px; background:rgba(0,0,0,0.2); border:1px solid ${d.enabled ? 'rgba(0,255,157,0.2)' : 'rgba(255,255,255,0.05)'}; border-radius:4px; border-left:3px solid ${d.enabled ? 'var(--neon-green)' : 'var(--text-dim)'}; transition:all 0.2s;`;
+
+                        const icon = document.createElement('span');
+                        icon.style.fontSize = '20px';
+                        icon.textContent = d.icon || '☁️';
+
+                        const info = document.createElement('div');
+                        info.style.flex = '1';
+                        const nameEl = document.createElement('div');
+                        nameEl.style.cssText = "font-family:'Inter',sans-serif; font-size:13px; font-weight:600;";
+                        nameEl.textContent = d.name;
+                        const pathEl = document.createElement('div');
+                        pathEl.style.cssText = "font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--text-dim);";
+                        pathEl.textContent = `${d.remote}:${d.path || '/'}`;
+                        info.append(nameEl, pathEl);
+
+                        const toggleBtn = document.createElement('button');
+                        toggleBtn.style.cssText = `background:${d.enabled ? 'rgba(0,255,157,0.15)' : 'rgba(255,255,255,0.05)'}; border:1px solid ${d.enabled ? 'var(--neon-green)' : 'rgba(255,255,255,0.1)'}; color:${d.enabled ? 'var(--neon-green)' : 'var(--text-dim)'}; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;`;
+                        toggleBtn.textContent = d.enabled ? '● ON' : '○ OFF';
+                        toggleBtn.addEventListener('click', () => window.toggleCloudDest(d.id, !d.enabled));
+
+                        const testBtn = document.createElement('button');
+                        testBtn.style.cssText = "background:rgba(0,243,255,0.1); border:1px solid rgba(0,243,255,0.3); color:var(--neon-blue); padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;";
+                        testBtn.textContent = 'TEST';
+                        testBtn.addEventListener('click', () => window.testCloudDest(d.remote, d.path || ''));
+
+                        const delBtn = document.createElement('button');
+                        delBtn.style.cssText = "background:rgba(255,0,85,0.1); border:1px solid rgba(255,0,85,0.3); color:#ff0055; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;";
+                        delBtn.textContent = '✕';
+                        delBtn.addEventListener('click', () => window.deleteCloudDest(d.id));
+
+                        row.append(icon, info, toggleBtn, testBtn, delBtn);
+                        list.appendChild(row);
+                    });
                 } catch(e) { list.innerHTML = '<div style="color:#ff0055;">Error loading destinations</div>'; }
             }
 
