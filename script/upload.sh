@@ -92,22 +92,83 @@ log "[INFO] Lock acquired after ${ELAPSED}s, starting upload..."
 rotate_log
 
 #################################
-# INPUT
+# INPUT & ARIA2 TASK METADATA
 #################################
 if [ $# -lt 3 ] || [ -z "${3:-}" ]; then
     log "[INFO] Skipping upload - missing download path argument"
     exit 0
 fi
 
+TASK_GID="${1:-}"
+FILE_NUM="${2:-}"
 DOWNLOAD_PATH="${3%/}"
-RELATIVE_PATH="${DOWNLOAD_PATH#/downloads/}"
-TOP_NAME="$(cut -d/ -f1 <<< "$RELATIVE_PATH")"
-FINAL_TARGET="/downloads/$TOP_NAME"
+ARIA2_TASK_DIR=""
+ARIA2_INFO_HASH=""
+TORRENT_FILE=""
+
+if [[ "$DOWNLOAD_PATH" != /downloads/* ]] || [[ "$DOWNLOAD_PATH/" == */../* ]] || [[ "$DOWNLOAD_PATH/" == */./* ]]; then
+    log "[INFO] Skipping upload - path outside /downloads or contains invalid segment: $DOWNLOAD_PATH"
+    exit 0
+fi
+
+fetch_task_metadata() {
+    [ -z "$TASK_GID" ] && return 0
+
+    local rpc_url="$ARIA2_RPC_URL"
+    local rpc_port="6800"
+    local rpc_secret="${RPC_SECRET:-}"
+    if [ -f "$ARIA2_CONF" ]; then
+        local conf_port conf_secret
+        conf_port="$(grep -m1 '^rpc-listen-port=' "$ARIA2_CONF" | cut -d= -f2- | tr -d '[:space:]' || true)"
+        [ -n "$conf_port" ] && rpc_port="$conf_port"
+        if [ -z "$rpc_secret" ]; then
+            conf_secret="$(grep -m1 '^rpc-secret=' "$ARIA2_CONF" | cut -d= -f2- || true)"
+            [ -n "$conf_secret" ] && rpc_secret="$conf_secret"
+        fi
+    fi
+    [ -z "$rpc_url" ] && rpc_url="http://127.0.0.1:${rpc_port}/jsonrpc"
+
+    local payload resp
+    if [ -n "$rpc_secret" ]; then
+        payload=$(jq -n --arg token "token:${rpc_secret}" --arg gid "$TASK_GID" \
+            '{jsonrpc:"2.0",id:"upload",method:"aria2.tellStatus",params:[$token,$gid,["infoHash","dir"]]}')
+    else
+        payload=$(jq -n --arg gid "$TASK_GID" \
+            '{jsonrpc:"2.0",id:"upload",method:"aria2.tellStatus",params:[$gid,["infoHash","dir"]]}')
+    fi
+
+    resp=$(curl -fsS --connect-timeout 5 --max-time 10 \
+        -H "Content-Type: application/json" \
+        --data-binary "$payload" \
+        "$rpc_url" 2>/dev/null || true)
+    [ -z "$resp" ] && return 0
+
+    ARIA2_INFO_HASH=$(jq -r '.result.infoHash // empty' <<< "$resp" 2>/dev/null || true)
+    ARIA2_TASK_DIR=$(jq -r '.result.dir // empty' <<< "$resp" 2>/dev/null || true)
+    ARIA2_TASK_DIR="${ARIA2_TASK_DIR%/}"
+}
+
+fetch_task_metadata
 
 #################################
-# VALIDATION
+# RESOLVE & VALIDATE TARGET PATH
 #################################
-if [ -z "$TOP_NAME" ] || [ "$TOP_NAME" = "." ] || [ "$TOP_NAME" = ".." ] || [ "$FINAL_TARGET" = "/downloads/" ]; then
+if [ "$FILE_NUM" = "1" ]; then
+    FINAL_TARGET="$DOWNLOAD_PATH"
+elif [ -n "$ARIA2_TASK_DIR" ] && { [ "$ARIA2_TASK_DIR" = "/downloads" ] || [[ "$ARIA2_TASK_DIR" == /downloads/* ]]; } && [[ "$DOWNLOAD_PATH" == "${ARIA2_TASK_DIR}/"* ]]; then
+    REL_FROM_DIR="${DOWNLOAD_PATH#"${ARIA2_TASK_DIR}/"}"
+    TASK_ROOT_NAME="${REL_FROM_DIR%%/*}"
+    FINAL_TARGET="${ARIA2_TASK_DIR}/${TASK_ROOT_NAME}"
+else
+    log "[ERROR] Cannot determine multi-file task root without Aria2 RPC dir — keeping local files for: $DOWNLOAD_PATH"
+    exit 1
+fi
+
+REL_TARGET="${FINAL_TARGET#/downloads/}"
+TOP_NAME="$(basename "$FINAL_TARGET")"
+PARENT_DIR="$(dirname "$FINAL_TARGET")"
+
+if [ -z "$REL_TARGET" ] || [ -z "$TOP_NAME" ] || [ "$TOP_NAME" = "." ] || [ "$TOP_NAME" = ".." ] || [ "$FINAL_TARGET" = "/downloads" ] || [ "$FINAL_TARGET" = "/downloads/" ]; then
     log "[INFO] Skipping upload - empty or invalid target name"
     exit 0
 fi
@@ -131,16 +192,13 @@ if [ -f "${FINAL_TARGET}.aria2" ]; then
 fi
 
 if [ "$ARIA2_CONTROL_COUNT" -gt 0 ]; then
-    log "[INFO] Download still in progress ($ARIA2_CONTROL_COUNT control files remaining). Skipping upload for: $TOP_NAME"
+    log "[INFO] Download still in progress ($ARIA2_CONTROL_COUNT control files remaining). Skipping upload for: $REL_TARGET"
     exit 0
 fi
 
 #################################
 # RESOLVE .TORRENT METADATA (for post-upload cleanup)
 #################################
-TASK_GID="${1:-}"
-TORRENT_FILE=""
-
 resolve_torrent_file() {
     local delete_setting="true"
     if [ -f "$SCRIPT_CONF" ]; then
@@ -152,48 +210,13 @@ resolve_torrent_file() {
         *) return 0 ;;
     esac
 
-    [ -z "$TASK_GID" ] && return 0
-
-    local rpc_url="$ARIA2_RPC_URL"
-    local rpc_port="6800"
-    local rpc_secret="${RPC_SECRET:-}"
-    if [ -f "$ARIA2_CONF" ]; then
-        local conf_port conf_secret
-        conf_port="$(grep -m1 '^rpc-listen-port=' "$ARIA2_CONF" | cut -d= -f2- | tr -d '[:space:]' || true)"
-        [ -n "$conf_port" ] && rpc_port="$conf_port"
-        if [ -z "$rpc_secret" ]; then
-            conf_secret="$(grep -m1 '^rpc-secret=' "$ARIA2_CONF" | cut -d= -f2- || true)"
-            [ -n "$conf_secret" ] && rpc_secret="$conf_secret"
-        fi
-    fi
-    [ -z "$rpc_url" ] && rpc_url="http://127.0.0.1:${rpc_port}/jsonrpc"
-
-    local payload resp info_hash dl_dir
-    if [ -n "$rpc_secret" ]; then
-        payload=$(jq -n --arg token "token:${rpc_secret}" --arg gid "$TASK_GID" \
-            '{jsonrpc:"2.0",id:"upload",method:"aria2.tellStatus",params:[$token,$gid,["infoHash","dir"]]}')
-    else
-        payload=$(jq -n --arg gid "$TASK_GID" \
-            '{jsonrpc:"2.0",id:"upload",method:"aria2.tellStatus",params:[$gid,["infoHash","dir"]]}')
-    fi
-
-    resp=$(curl -fsS --connect-timeout 5 --max-time 10 \
-        -H "Content-Type: application/json" \
-        --data-binary "$payload" \
-        "$rpc_url" 2>/dev/null || true)
-    [ -z "$resp" ] && return 0
-
-    info_hash=$(jq -r '.result.infoHash // empty' <<< "$resp" 2>/dev/null || true)
-    if [[ ! "$info_hash" =~ ^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$ ]]; then
+    if [[ ! "$ARIA2_INFO_HASH" =~ ^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$ ]]; then
         return 0
     fi
 
-    dl_dir=$(jq -r '.result.dir // empty' <<< "$resp" 2>/dev/null || true)
-    dl_dir="${dl_dir%/}"
-    [ -z "$dl_dir" ] && dl_dir="/downloads"
-
-    local candidate="${dl_dir}/${info_hash}.torrent"
-    local candidate_lower="${dl_dir}/${info_hash,,}.torrent"
+    local dl_dir="${ARIA2_TASK_DIR:-/downloads}"
+    local candidate="${dl_dir}/${ARIA2_INFO_HASH}.torrent"
+    local candidate_lower="${dl_dir}/${ARIA2_INFO_HASH,,}.torrent"
     if [ -f "$candidate" ]; then
         TORRENT_FILE="$candidate"
     elif [ -f "$candidate_lower" ]; then
@@ -258,9 +281,9 @@ do_upload() {
     if [ -d "$FINAL_TARGET" ]; then
         OPERATION="sync/copy"
         if [[ "$REMOTE_DEST" == *: ]]; then
-            DEST_PATH="${REMOTE_DEST}${TOP_NAME}"
+            DEST_PATH="${REMOTE_DEST}${REL_TARGET}"
         else
-            DEST_PATH="${REMOTE_DEST}/${TOP_NAME}"
+            DEST_PATH="${REMOTE_DEST}/${REL_TARGET}"
         fi
         JSON_PAYLOAD=$(jq -n \
             --arg srcFs "$FINAL_TARGET" \
@@ -270,10 +293,10 @@ do_upload() {
     else
         OPERATION="operations/copyfile"
         JSON_PAYLOAD=$(jq -n \
-            --arg srcFs "/downloads" \
+            --arg srcFs "$PARENT_DIR" \
             --arg srcRemote "$TOP_NAME" \
             --arg dstFs "$REMOTE_DEST" \
-            --arg dstRemote "$TOP_NAME" \
+            --arg dstRemote "$REL_TARGET" \
             --argjson _async true \
             '{srcFs:$srcFs,srcRemote:$srcRemote,dstFs:$dstFs,dstRemote:$dstRemote,_async:$_async}')
     fi

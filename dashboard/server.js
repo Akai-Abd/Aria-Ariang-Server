@@ -438,6 +438,8 @@ let cachedWorkingTrackers = [];
 let lastTrackerFetch = 0;
 const TRACKER_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes (reduced from 30)
 
+const NEWTRACKON_URL = process.env.NEWTRACKON_URL || 'https://newtrackon.com/api/stable';
+
 async function getWorkingTrackers() {
     const now = Date.now();
     if (cachedWorkingTrackers.length > 0 && (now - lastTrackerFetch) < TRACKER_CACHE_DURATION) {
@@ -446,8 +448,8 @@ async function getWorkingTrackers() {
 
     try {
         console.log('[TRACKER] Fetching working trackers from NewTrackon API...');
-        const response = await axios.get('https://newtrackon.com/api/stable', { timeout: 10000 });
-        cachedWorkingTrackers = response.data.split('\n').filter(t => t.trim() !== '');
+        const response = await axios.get(NEWTRACKON_URL, { timeout: 10000 });
+        cachedWorkingTrackers = String(response.data || '').split('\n').map(t => t.trim()).filter(Boolean);
         lastTrackerFetch = now;
         console.log(`[TRACKER] Loaded ${cachedWorkingTrackers.length} working trackers`);
         return cachedWorkingTrackers;
@@ -467,6 +469,38 @@ function filterDeadTrackers(currentTrackers, workingTrackers) {
     }
     const workingSet = new Set(workingTrackers.map(normalizeTrackerUrl).filter(Boolean));
     return currentTrackers.filter(tracker => workingSet.has(normalizeTrackerUrl(tracker)));
+}
+
+function computeTrackerHealth(loadedTrackers, workingTrackers) {
+    const seen = new Set();
+    const dedupedLoaded = [];
+    for (const raw of Array.isArray(loadedTrackers) ? loadedTrackers : []) {
+        const trimmed = String(raw || '').trim();
+        const key = normalizeTrackerUrl(trimmed);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        dedupedLoaded.push(trimmed);
+    }
+
+    const stableApi = Array.isArray(workingTrackers) ? workingTrackers.length : 0;
+    if (dedupedLoaded.length === 0) {
+        return { working: [], dead: [], unknown: [], loaded: 0, stableApi };
+    }
+    if (stableApi === 0) {
+        return { working: [], dead: [], unknown: dedupedLoaded, loaded: dedupedLoaded.length, stableApi: 0 };
+    }
+
+    const workingSet = new Set(workingTrackers.map(normalizeTrackerUrl).filter(Boolean));
+    const working = [];
+    const dead = [];
+    for (const tracker of dedupedLoaded) {
+        if (workingSet.has(normalizeTrackerUrl(tracker))) {
+            working.push(tracker);
+        } else {
+            dead.push(tracker);
+        }
+    }
+    return { working, dead, unknown: [], loaded: dedupedLoaded.length, stableApi };
 }
 
 async function cleanupDeadTrackers(gid = null) {
@@ -630,33 +664,37 @@ app.post('/api/tracker-cleanup', async (req, res) => {
     res.json({ success: true, removed });
 });
 
-// API endpoint for tracker health status (global tracker list)
+// API endpoint for tracker health status (diffs Aria2 loaded trackers against NewTrackon stable list)
 app.get('/api/tracker-health', async (req, res) => {
     try {
-        // Force refresh if requested via query param
         if (req.query.refresh === 'true') {
             lastTrackerFetch = 0; // Invalidate cache
         }
 
-        // Get global working trackers from NewTrackon
-        const workingTrackers = await getWorkingTrackers();
-
-        // Calculate dead trackers (total trackers across all downloads minus working)
-        const totalTrackers = workingTrackers.length;
-        const deadTrackers = 0; // We only track working trackers from NewTrackon
+        const [workingTrackers, ariaOptions] = await Promise.all([
+            getWorkingTrackers(),
+            callAria2('getGlobalOption')
+        ]);
+        const loadedRaw = ariaOptions?.result?.['bt-tracker'];
+        const loadedTrackers = typeof loadedRaw === 'string'
+            ? loadedRaw.split(',').map(t => t.trim()).filter(Boolean)
+            : [];
+        const health = computeTrackerHealth(loadedTrackers, workingTrackers);
 
         res.json({
-            working: totalTrackers,
-            dead: deadTrackers,
+            working: health.working.length,
+            dead: health.dead.length,
+            loaded: health.loaded,
+            stableApi: health.stableApi,
             trackers: {
-                working: workingTrackers,
-                dead: [],
-                unknown: []
+                working: health.working,
+                dead: health.dead,
+                unknown: health.unknown
             }
         });
     } catch (error) {
         console.error('[TRACKER] Health API failed:', error.message);
-        res.json({ working: 0, dead: 0, trackers: { working: [], dead: [], unknown: [] } });
+        res.json({ working: 0, dead: 0, loaded: 0, stableApi: 0, trackers: { working: [], dead: [], unknown: [] } });
     }
 });
 
@@ -899,4 +937,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, formatSizeMb, atomicWriteFile, validateRcloneConfig, filterDeadTrackers, isHttpHealthy, computeNextLogStart };
+module.exports = { app, formatSizeMb, atomicWriteFile, validateRcloneConfig, filterDeadTrackers, computeTrackerHealth, isHttpHealthy, computeNextLogStart };

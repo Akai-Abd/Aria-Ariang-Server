@@ -2478,9 +2478,31 @@
                 if (!ok || !data) {
                     throw new Error(`HTTP ${status}`);
                 }
-                if (elTrackerDead) elTrackerDead.textContent = `${Number(data?.working) || 0} Stable API`;
+                if (elTrackerDead) {
+                    const loaded = Number(data?.loaded) || 0;
+                    const working = Number(data?.working) || 0;
+                    const dead = Number(data?.dead) || 0;
+                    const stableApi = Number(data?.stableApi) || 0;
+                    const unknownCount = Array.isArray(data?.trackers?.unknown) ? data.trackers.unknown.length : 0;
+                    if (loaded > 0 && unknownCount > 0 && working === 0 && dead === 0) {
+                        elTrackerDead.textContent = `${unknownCount} Unverified (API down)`;
+                        elTrackerDead.style.color = 'var(--text-dim)';
+                    } else if (loaded > 0 && dead > 0) {
+                        elTrackerDead.textContent = `${dead} Dead · ${working}/${loaded} Stable`;
+                        elTrackerDead.style.color = 'var(--warn)';
+                    } else if (loaded > 0) {
+                        elTrackerDead.textContent = `${working} Stable · 0 Dead`;
+                        elTrackerDead.style.color = '#4ade80';
+                    } else {
+                        elTrackerDead.textContent = `${stableApi} Stable API`;
+                        elTrackerDead.style.color = '#4ade80';
+                    }
+                }
             } catch (e) {
-                if (elTrackerDead) elTrackerDead.textContent = 'API unavailable';
+                if (elTrackerDead) {
+                    elTrackerDead.textContent = 'API unavailable';
+                    elTrackerDead.style.color = 'var(--danger)';
+                }
             }
         }
 

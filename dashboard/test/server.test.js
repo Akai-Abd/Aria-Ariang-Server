@@ -267,3 +267,81 @@ test('checkServiceHealth rejects 5xx and log truncation reads bytes written afte
     assert.equal(mod.computeNextLogStart(1000, 0), null);
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('GET /api/tracker-health diffs Aria2 loaded trackers against NewTrackon stable list', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-trackers-'));
+    const loadedTrackers = [
+        'udp://good.example:1337/announce',
+        'UDP://GOOD.EXAMPLE:1337/announce/',
+        'udp://dead.example:6969/announce',
+        'http://also-dead.example:80/announce'
+    ];
+    let stableTrackers = ['udp://good.example:1337/announce', 'udp://other-stable.example:6969/announce'];
+    let trackonStatus = 200;
+
+    const mockAria2 = http.createServer((req, res) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+            jsonrpc: '2.0',
+            id: 'nexly',
+            result: { 'bt-tracker': loadedTrackers.join(',') }
+        }));
+    });
+    const mockTrackon = http.createServer((req, res) => {
+        res.writeHead(trackonStatus, { 'Content-Type': 'text/plain' });
+        res.end(trackonStatus === 200 ? stableTrackers.join('\n') : 'error');
+    });
+
+    await new Promise((resolve) => mockAria2.listen(0, '127.0.0.1', resolve));
+    await new Promise((resolve) => mockTrackon.listen(0, '127.0.0.1', resolve));
+
+    process.env.ARIA2_URL = `http://127.0.0.1:${mockAria2.address().port}/jsonrpc`;
+    process.env.NEWTRACKON_URL = `http://127.0.0.1:${mockTrackon.address().port}/api/stable`;
+
+    const mod = loadServer(tmpDir);
+    const server = http.createServer(mod.app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+        const res = await requestJson(server, 'GET', '/api/tracker-health?refresh=true');
+        assert.equal(res.status, 200);
+        assert.equal(res.data.working, 1);
+        assert.equal(res.data.dead, 2);
+        assert.equal(res.data.loaded, 3);
+        assert.equal(res.data.stableApi, 2);
+        assert.deepEqual(res.data.trackers.working, ['udp://good.example:1337/announce']);
+        assert.deepEqual(res.data.trackers.dead, [
+            'udp://dead.example:6969/announce',
+            'http://also-dead.example:80/announce'
+        ]);
+        assert.deepEqual(res.data.trackers.unknown, []);
+
+        // When NewTrackon fails and cache is empty (fresh server), classify loaded trackers as unknown (not dead)
+        trackonStatus = 500;
+        const freshDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-trackers-down-'));
+        try {
+            const modDown = loadServer(freshDir);
+            const serverDown = http.createServer(modDown.app);
+            await new Promise((resolve) => serverDown.listen(0, '127.0.0.1', resolve));
+            try {
+                const downRes = await requestJson(serverDown, 'GET', '/api/tracker-health?refresh=true');
+                assert.equal(downRes.status, 200);
+                assert.equal(downRes.data.working, 0);
+                assert.equal(downRes.data.dead, 0);
+                assert.equal(downRes.data.loaded, 3);
+                assert.equal(downRes.data.trackers.unknown.length, 3);
+            } finally {
+                await new Promise((resolve) => serverDown.close(resolve));
+            }
+        } finally {
+            fs.rmSync(freshDir, { recursive: true, force: true });
+        }
+    } finally {
+        delete process.env.ARIA2_URL;
+        delete process.env.NEWTRACKON_URL;
+        await new Promise((resolve) => server.close(resolve));
+        await new Promise((resolve) => mockAria2.close(resolve));
+        await new Promise((resolve) => mockTrackon.close(resolve));
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});

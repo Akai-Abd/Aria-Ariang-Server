@@ -270,12 +270,193 @@ test_upload_rotates_after_lock() {
     pass "upload.sh runs rotate_log after acquiring lock"
 }
 
+# --- Test 7: upload.sh single-file download in subfolder uploads/deletes only that file ---
+test_upload_subfolder_single_file_preserves_siblings() {
+    local tdir="$TMP_ROOT/upload_subfolder_single"
+    mkdir -p "$tdir/bin" "$tdir/cfg" "$tdir/dl/movies"
+    local calls="$tdir/calls.log"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$MOCK_CALLS"
+if [[ "$*" == *"aria2.tellStatus"* ]]; then
+    printf '{"result":{"dir":"%s/movies"}}\n' "$MOCK_DL_ROOT"
+    exit 0
+fi
+if [[ "$*" == *"/operations/copyfile"* ]]; then
+    echo '{"jobid":77}'
+    exit 0
+fi
+if [[ "$*" == *"/job/status"* ]]; then
+    echo '{"finished":true,"success":true}'
+    exit 0
+fi
+echo '{}'
+exit 0
+EOF
+    chmod +x "$tdir/bin/curl"
+    cat > "$tdir/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+    chmod +x "$tdir/bin/sleep"
+
+    sed "s|/downloads|$tdir/dl|g" "$REPO_ROOT/script/upload.sh" > "$tdir/upload.sh"
+    chmod +x "$tdir/upload.sh"
+    echo "done" > "$tdir/dl/movies/done.mkv"
+    echo "keep-me" > "$tdir/dl/movies/sibling.mkv"
+    echo "partial" > "$tdir/dl/movies/sibling.mkv.aria2"
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"media","enabled":true}]}' > "$tdir/cfg/cloud-destinations.json"
+    touch "$tdir/cfg/upload.log" "$tdir/cfg/script.conf" "$tdir/cfg/aria2.conf"
+
+    PATH="$tdir/bin:$PATH" \
+        MOCK_CALLS="$calls" MOCK_DL_ROOT="$tdir/dl" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        ARIA2_RPC_URL="http://127.0.0.1:6800/jsonrpc" \
+        CLOUD_DEST_FILE="$tdir/cfg/cloud-destinations.json" \
+        ARIA2_CONF="$tdir/cfg/aria2.conf" \
+        SCRIPT_CONF="$tdir/cfg/script.conf" \
+        LOG_FILE="$tdir/cfg/upload.log" \
+        LOCK_FILE="$tdir/cfg/upload.lock" \
+        STABILITY_WAIT=0 POLL_INTERVAL=0 \
+        bash "$tdir/upload.sh" "gid1" 1 "$tdir/dl/movies/done.mkv" >/dev/null 2>&1 || true
+
+    if [ ! -f "$tdir/dl/movies/sibling.mkv" ] || [ ! -f "$tdir/dl/movies/sibling.mkv.aria2" ]; then
+        fail "upload.sh preserves sibling files in subfolder" "sibling files in $tdir/dl/movies were deleted"
+        return
+    fi
+    if [ -e "$tdir/dl/movies/done.mkv" ]; then
+        fail "upload.sh removes completed single file in subfolder" "done.mkv still exists"
+        return
+    fi
+    if ! grep -q '/operations/copyfile' "$calls"; then
+        fail "upload.sh uses operations/copyfile for single file in subfolder" "did not call /operations/copyfile: $(cat "$calls")"
+        return
+    fi
+    if ! grep -Eq '"dstRemote":[[:space:]]*"movies/done\.mkv"' "$calls"; then
+        fail "upload.sh preserves relative subfolder in dstRemote" "missing dstRemote movies/done.mkv in: $(cat "$calls")"
+        return
+    fi
+    pass "upload.sh uploads and deletes only the target single file in a subfolder"
+}
+
+# --- Test 8: upload.sh multi-file torrent in subfolder uses aria2 dir and preserves siblings ---
+test_upload_subfolder_multifile_preserves_siblings() {
+    local tdir="$TMP_ROOT/upload_subfolder_multi"
+    mkdir -p "$tdir/bin" "$tdir/cfg" "$tdir/dl/movies/MyRelease/sub"
+    local calls="$tdir/calls.log"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$MOCK_CALLS"
+if [[ "$*" == *"aria2.tellStatus"* ]]; then
+    printf '{"result":{"dir":"%s/movies"}}\n' "$MOCK_DL_ROOT"
+    exit 0
+fi
+if [[ "$*" == *"/sync/copy"* ]]; then
+    echo '{"jobid":88}'
+    exit 0
+fi
+if [[ "$*" == *"/job/status"* ]]; then
+    echo '{"finished":true,"success":true}'
+    exit 0
+fi
+echo '{}'
+exit 0
+EOF
+    chmod +x "$tdir/bin/curl"
+    cat > "$tdir/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+    chmod +x "$tdir/bin/sleep"
+
+    sed "s|/downloads|$tdir/dl|g" "$REPO_ROOT/script/upload.sh" > "$tdir/upload.sh"
+    chmod +x "$tdir/upload.sh"
+    echo "part1" > "$tdir/dl/movies/MyRelease/sub/ep1.mkv"
+    echo "keep-me" > "$tdir/dl/movies/other.mkv"
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"media","enabled":true}]}' > "$tdir/cfg/cloud-destinations.json"
+    touch "$tdir/cfg/upload.log" "$tdir/cfg/script.conf" "$tdir/cfg/aria2.conf"
+
+    PATH="$tdir/bin:$PATH" \
+        MOCK_CALLS="$calls" MOCK_DL_ROOT="$tdir/dl" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        ARIA2_RPC_URL="http://127.0.0.1:6800/jsonrpc" \
+        CLOUD_DEST_FILE="$tdir/cfg/cloud-destinations.json" \
+        ARIA2_CONF="$tdir/cfg/aria2.conf" \
+        SCRIPT_CONF="$tdir/cfg/script.conf" \
+        LOG_FILE="$tdir/cfg/upload.log" \
+        LOCK_FILE="$tdir/cfg/upload.lock" \
+        STABILITY_WAIT=0 POLL_INTERVAL=0 \
+        bash "$tdir/upload.sh" "gid2" 2 "$tdir/dl/movies/MyRelease/sub/ep1.mkv" >/dev/null 2>&1 || true
+
+    if [ ! -f "$tdir/dl/movies/other.mkv" ]; then
+        fail "upload.sh preserves sibling files for multi-file torrent in subfolder" "other.mkv was deleted"
+        return
+    fi
+    if [ -e "$tdir/dl/movies/MyRelease" ]; then
+        fail "upload.sh removes completed multi-file torrent folder in subfolder" "MyRelease still exists"
+        return
+    fi
+    if ! grep -Eq '"dstFs":[[:space:]]*"gdrive:media/movies/MyRelease"' "$calls"; then
+        fail "upload.sh preserves subfolder path in dstFs for multi-file torrent" "missing dstFs gdrive:media/movies/MyRelease in: $(cat "$calls")"
+        return
+    fi
+    pass "upload.sh targets only the multi-file torrent root inside a subfolder"
+}
+
+# --- Test 9: upload.sh keeps files if multi-file task root cannot be resolved (no RPC dir) ---
+test_upload_multifile_without_rpc_keeps_files() {
+    local tdir="$TMP_ROOT/upload_multifile_norpc"
+    mkdir -p "$tdir/bin" "$tdir/cfg" "$tdir/dl/movies/MyRelease"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+exit 7
+EOF
+    chmod +x "$tdir/bin/curl"
+
+    sed "s|/downloads|$tdir/dl|g" "$REPO_ROOT/script/upload.sh" > "$tdir/upload.sh"
+    chmod +x "$tdir/upload.sh"
+    echo "part1" > "$tdir/dl/movies/MyRelease/ep1.mkv"
+    echo "keep-me" > "$tdir/dl/movies/other.mkv"
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"media","enabled":true}]}' > "$tdir/cfg/cloud-destinations.json"
+    touch "$tdir/cfg/upload.log" "$tdir/cfg/script.conf" "$tdir/cfg/aria2.conf"
+
+    set +e
+    PATH="$tdir/bin:$PATH" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        ARIA2_RPC_URL="http://127.0.0.1:6800/jsonrpc" \
+        CLOUD_DEST_FILE="$tdir/cfg/cloud-destinations.json" \
+        ARIA2_CONF="$tdir/cfg/aria2.conf" \
+        SCRIPT_CONF="$tdir/cfg/script.conf" \
+        LOG_FILE="$tdir/cfg/upload.log" \
+        LOCK_FILE="$tdir/cfg/upload.lock" \
+        STABILITY_WAIT=0 POLL_INTERVAL=0 \
+        bash "$tdir/upload.sh" "gid3" 2 "$tdir/dl/movies/MyRelease/ep1.mkv" >/dev/null 2>&1
+    rc=$?
+    set -e
+
+    if [ "$rc" -eq 0 ]; then
+        fail "upload.sh exits non-zero when multi-file RPC dir unavailable" "exited 0"
+        return
+    fi
+    if [ ! -f "$tdir/dl/movies/other.mkv" ] || [ ! -f "$tdir/dl/movies/MyRelease/ep1.mkv" ]; then
+        fail "upload.sh preserves files when multi-file RPC dir unavailable" "files were deleted"
+        return
+    fi
+    pass "upload.sh keeps local files when multi-file task root cannot be resolved"
+}
+
 test_backup_shared_staging_and_timeout
 test_core_delete_multiple_torrents_with_spaces
 test_core_rpc_escaping_and_timeout
 test_upload_stops_stale_job_on_retry
 test_upload_keeps_file_on_failure
 test_upload_rotates_after_lock
+test_upload_subfolder_single_file_preserves_siblings
+test_upload_subfolder_multifile_preserves_siblings
+test_upload_multifile_without_rpc_keeps_files
 
 echo "---"
 echo "Passed: $PASS  Failed: $FAIL"
