@@ -166,3 +166,104 @@ test('DELETE /api/cloud/destinations/:id succeeds when parent dir is not writabl
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 });
+
+test('filterDeadTrackers matches normalized tracker URLs exactly instead of substrings', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-test-'));
+    try {
+        const mod = loadServer(tmpDir);
+        assert.deepEqual(
+            mod.filterDeadTrackers(
+                ['udp://good.example:1337/announce', 'udp://good.example:1337', 'UDP://GOOD.EXAMPLE:1337/announce/'],
+                ['udp://good.example:1337/announce']
+            ),
+            ['udp://good.example:1337/announce', 'UDP://GOOD.EXAMPLE:1337/announce/']
+        );
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test('PUT /api/cloud/destinations rejects blank name/remote and POST /api/add-trackers rejects invalid URLs', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-test-'));
+    const mod = loadServer(tmpDir);
+    const server = http.createServer(mod.app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+        const created = await requestJson(server, 'POST', '/api/cloud/destinations', { name: 'Media', remote: 'gdrive', path: '' });
+        assert.equal(created.status, 200);
+        const id = created.data.id;
+
+        const blankName = await requestJson(server, 'PUT', `/api/cloud/destinations/${id}`, { name: '   ' });
+        assert.equal(blankName.status, 400);
+        const blankRemote = await requestJson(server, 'PUT', `/api/cloud/destinations/${id}`, { remote: '' });
+        assert.equal(blankRemote.status, 400);
+
+        const badTrackerType = await requestJson(server, 'POST', '/api/add-trackers', { gid: 'abc', trackerUrls: [123] });
+        assert.equal(badTrackerType.status, 400);
+        const commaTracker = await requestJson(server, 'POST', '/api/add-trackers', { gid: 'abc', trackerUrls: ['udp://a:1,udp://b:2'] });
+        assert.equal(commaTracker.status, 400);
+    } finally {
+        await new Promise((resolve) => server.close(resolve));
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test('optional DASHBOARD_USER/DASHBOARD_PASS protects API routes while keeping /api/health open', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-auth-'));
+    let server = null;
+    try {
+        process.env.DASHBOARD_USER = 'ops';
+        process.env.DASHBOARD_PASS = 's3cr3t!';
+        const mod = loadServer(tmpDir);
+        server = http.createServer(mod.app);
+        await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+        const health = await requestJson(server, 'GET', '/api/health');
+        assert.equal(health.status, 200);
+
+        const unauth = await requestJson(server, 'GET', '/api/cloud/rclone-config');
+        assert.equal(unauth.status, 401);
+
+        const authed = await new Promise((resolve, reject) => {
+            const addr = server.address();
+            const token = Buffer.from('ops:s3cr3t!').toString('base64');
+            const req = http.request({
+                hostname: '127.0.0.1',
+                port: addr.port,
+                path: '/api/cloud/rclone-config',
+                method: 'GET',
+                headers: { Authorization: `Basic ${token}` }
+            }, (res) => {
+                let raw = '';
+                res.on('data', (c) => { raw += c; });
+                res.on('end', () => resolve({ status: res.statusCode, data: JSON.parse(raw) }));
+            });
+            req.on('error', reject);
+            req.end();
+        });
+        assert.equal(authed.status, 200);
+        assert.equal(authed.data.success, true);
+    } finally {
+        delete process.env.DASHBOARD_USER;
+        delete process.env.DASHBOARD_PASS;
+        if (server) await new Promise((resolve) => server.close(resolve));
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});
+
+test('checkServiceHealth rejects 5xx and log truncation reads bytes written after truncate', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-health-'));
+    const mod = loadServer(tmpDir);
+    assert.equal(typeof mod.isHttpHealthy, 'function', 'server.js should export isHttpHealthy');
+    assert.equal(mod.isHttpHealthy(200), true);
+    assert.equal(mod.isHttpHealthy(401), true);
+    assert.equal(mod.isHttpHealthy(500), false);
+    assert.equal(mod.isHttpHealthy(502), false);
+
+    assert.equal(typeof mod.computeNextLogStart, 'function', 'server.js should export computeNextLogStart');
+    assert.equal(mod.computeNextLogStart(100, 150), 100);
+    assert.equal(mod.computeNextLogStart(1000, 42), 0);
+    assert.equal(mod.computeNextLogStart(1000, 0), null);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+});

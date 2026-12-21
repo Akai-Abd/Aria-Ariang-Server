@@ -105,12 +105,26 @@ READ_ARIA2_CONF() {
 }
 
 RPC_TASK_INFO() {
-    if [[ "${RPC_SECRET}" ]]; then
-        RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.tellStatus","id":"P3TERX","params":["token:'${RPC_SECRET}'","'${TASK_GID}'"]}'
+    if command -v jq >/dev/null 2>&1; then
+        if [[ "${RPC_SECRET}" ]]; then
+            RPC_PAYLOAD=$(jq -n --arg token "token:${RPC_SECRET}" --arg gid "${TASK_GID}" \
+                '{jsonrpc:"2.0",method:"aria2.tellStatus",id:"P3TERX",params:[$token,$gid]}')
+        else
+            RPC_PAYLOAD=$(jq -n --arg gid "${TASK_GID}" \
+                '{jsonrpc:"2.0",method:"aria2.tellStatus",id:"P3TERX",params:[$gid]}')
+        fi
     else
-        RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.tellStatus","id":"P3TERX","params":["'${TASK_GID}'"]}'
+        local esc_secret esc_gid
+        esc_secret=$(printf '%s' "${RPC_SECRET}" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        esc_gid=$(printf '%s' "${TASK_GID}" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        if [[ "${RPC_SECRET}" ]]; then
+            RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.tellStatus","id":"P3TERX","params":["token:'"${esc_secret}"'","'"${esc_gid}"'"]}'
+        else
+            RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.tellStatus","id":"P3TERX","params":["'"${esc_gid}"'"]}'
+        fi
     fi
-    curl "${RPC_ADDRESS}" -fsSd "${RPC_PAYLOAD}" || curl "https://${RPC_ADDRESS}" -kfsSd "${RPC_PAYLOAD}"
+    curl --connect-timeout 5 --max-time 10 -H "Content-Type: application/json" -fsSd "${RPC_PAYLOAD}" "${RPC_ADDRESS}" ||
+        curl --connect-timeout 5 --max-time 10 -H "Content-Type: application/json" -kfsSd "${RPC_PAYLOAD}" "https://${RPC_ADDRESS}"
 }
 
 GET_TASK_INFO() {
@@ -185,19 +199,22 @@ DELETE_DOT_ARIA2() {
 }
 
 DELETE_TORRENT_FILES() {
-    sleep $(($SAVE_SESSION_INTERVAL + 1))
-    TORRENT_FILES=$(ls "${DOWNLOAD_DIR}" | grep '.*.torrent')
-    if [[ -f "${ARIA2_SESSION}" && -n "${TORRENT_FILES}" ]]; then
-        for TORRENT_FILE in "${TORRENT_FILES}"; do
-            if [[ -n "${TORRENT_FILE}" && -z $(cat "${ARIA2_SESSION}" | grep -i "${TORRENT_FILE%.*}") ]]; then
-                echo -e "$(DATE_TIME) ${INFO} Deleting .torrent file (enhanced) ..."
-                rm -vf ${DOWNLOAD_DIR}/${TORRENT_FILE}
-            fi
-        done
-    else
-        [[ ! -f "${ARIA2_SESSION}" ]] &&
-            echo -e "$(DATE_TIME) ${ERROR} '${ARIA2_SESSION}' does not exist." ||
-            echo -e "$(DATE_TIME) ${WARRING} .torrent file does not exist."
+    sleep "$((SAVE_SESSION_INTERVAL + 1))"
+    if [[ ! -f "${ARIA2_SESSION}" ]]; then
+        echo -e "$(DATE_TIME) ${ERROR} '${ARIA2_SESSION}' does not exist."
+        return 0
+    fi
+    local found_any=0 base_name
+    while IFS= read -r -d '' TORRENT_FILE; do
+        found_any=1
+        base_name="$(basename "${TORRENT_FILE}")"
+        if ! grep -Fqi -- "${base_name%.torrent}" "${ARIA2_SESSION}"; then
+            echo -e "$(DATE_TIME) ${INFO} Deleting .torrent file (enhanced) ..."
+            rm -vf -- "${TORRENT_FILE}"
+        fi
+    done < <(find "${DOWNLOAD_DIR}" -maxdepth 1 -type f -name '*.torrent' -print0)
+    if [[ "${found_any}" -eq 0 ]]; then
+        echo -e "$(DATE_TIME) ${WARRING} .torrent file does not exist."
     fi
 }
 

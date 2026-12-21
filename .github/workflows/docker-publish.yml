@@ -10,7 +10,34 @@ env:
   DOCKER_HUB_USERNAME: baba2580
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dashboard dependencies
+        run: npm --prefix dashboard ci
+
+      - name: Run dashboard tests
+        run: npm --prefix dashboard test
+
+      - name: Validate shell script syntax
+        run: |
+          for f in setup.sh deploy.sh check.sh script/upload.sh script/clean.sh script/delete.sh script/backup.sh script/tracker.sh script/core test/scripts.test.sh; do
+            bash -n "$f"
+          done
+
+      - name: Run shell script smoke tests
+        run: bash test/scripts.test.sh
+
   build-and-push:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read

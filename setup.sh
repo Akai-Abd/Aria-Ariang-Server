@@ -24,6 +24,20 @@ gen_secret() {
     fi
 }
 
+set_env_var() {
+    local key="$1"
+    local value="$2"
+    awk -v k="$key" -v v="$value" '
+        index($0, k "=") == 1 { print k "=" v; done=1; next }
+        { print }
+        END { if (!done) print k "=" v }
+    ' .env > .env.tmp
+    mv .env.tmp .env
+}
+
+TARGET_UID="${SUDO_UID:-$(id -u)}"
+TARGET_GID="${SUDO_GID:-$(id -g)}"
+
 echo "🔧 [1/6] Ensuring directory structure..."
 mkdir -p certs downloads aria2 rclone script filebrowser-data
 
@@ -44,11 +58,11 @@ if [ ! -f ".env" ]; then
     if [ -f ".env.example" ]; then
         echo "  → Copying .env.example to .env with generated strong secrets..."
         cp .env.example .env
-        sed -i "s/^PUID=.*/PUID=$(id -u)/" .env
-        sed -i "s/^PGID=.*/PGID=$(id -g)/" .env
-        sed -i "s/^RPC_SECRET=.*/RPC_SECRET=$(gen_secret)/" .env
-        sed -i "s/^RCLONE_PASS=.*/RCLONE_PASS=$(gen_secret)/" .env
-        sed -i "s/^FB_PASS=.*/FB_PASS=$(gen_secret)/" .env
+        set_env_var PUID "$TARGET_UID"
+        set_env_var PGID "$TARGET_GID"
+        set_env_var RPC_SECRET "$(gen_secret)"
+        set_env_var RCLONE_PASS "$(gen_secret)"
+        set_env_var FB_PASS "$(gen_secret)"
         echo "  → Review generated credentials in .env (mode 600)."
     else
         echo "ERROR: .env and .env.example are both missing." >&2
@@ -86,8 +100,8 @@ if [ ! -f "aria2/aria2.conf" ] && [ -f "aria2/aria2.conf.example" ]; then
     mv aria2/aria2.conf.tmp aria2/aria2.conf
 fi
 
-# Create .htpasswd if missing
-if [ ! -f ".htpasswd" ]; then
+# Create .htpasswd only when HTTP Basic Auth is enabled in aria2-nginx.conf (Part C non-Cloudflare setup)
+if [ ! -f ".htpasswd" ] && grep -Eq '^[[:space:]]*auth_basic_user_file' aria2-nginx.conf 2>/dev/null; then
     echo "  → Generating .htpasswd for user '${FB_USER}'..."
     if command -v htpasswd >/dev/null 2>&1; then
         htpasswd -cb .htpasswd "$FB_USER" "$FB_PASS"
@@ -144,10 +158,12 @@ if [ ! -f "filebrowser-data/config.yaml" ] && [ -f "filebrowser-config.yaml.exam
 fi
 
 echo "🛡️ [5/6] Setting least-privilege directory and file permissions..."
+CHOWN_TARGETS=(downloads script aria2 rclone cloud-destinations.json filebrowser-data .env)
+[ -f ".htpasswd" ] && CHOWN_TARGETS+=(.htpasswd)
 if command -v sudo >/dev/null 2>&1 && [ "$(id -u)" -ne 0 ]; then
-    sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone cloud-destinations.json filebrowser-data .htpasswd .env 2>/dev/null || true
+    sudo chown -R "${TARGET_UID}:${TARGET_GID}" "${CHOWN_TARGETS[@]}" 2>/dev/null || true
 else
-    chown -R "$(id -u):$(id -g)" downloads script aria2 rclone cloud-destinations.json filebrowser-data .htpasswd .env 2>/dev/null || true
+    chown -R "${TARGET_UID}:${TARGET_GID}" "${CHOWN_TARGETS[@]}" 2>/dev/null || true
 fi
 
 chmod 750 downloads aria2 rclone filebrowser-data
@@ -155,7 +171,8 @@ chmod 755 script
 chmod 600 .env aria2/upload.log
 [ -f "filebrowser-data/config.yaml" ] && chmod 600 filebrowser-data/config.yaml
 [ -f "filebrowser-data/filebrowser.sqlite" ] && chmod 600 filebrowser-data/filebrowser.sqlite
-chmod 644 .htpasswd cloud-destinations.json
+[ -f ".htpasswd" ] && chmod 644 .htpasswd
+chmod 644 cloud-destinations.json
 [ -f "rclone/rclone.conf" ] && chmod 600 rclone/rclone.conf
 [ -f "aria2/aria2.conf" ] && chmod 600 aria2/aria2.conf
 [ -f "certs/aria2.key" ] && chmod 600 certs/aria2.key

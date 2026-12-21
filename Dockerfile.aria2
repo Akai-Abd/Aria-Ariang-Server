@@ -1,7 +1,9 @@
 FROM p3terx/aria2-pro
-# Auto-update BT trackers daily at 4 AM and backup configs at 3 AM
-RUN echo '0 4 * * * /config/script/tracker.sh /config/aria2.conf RPC >> /config/tracker.log 2>&1' > /etc/crontabs/root && \
-    echo '0 3 * * * /config/script/backup.sh >> /config/backup.log 2>&1' >> /etc/crontabs/root
+# Auto-update BT trackers daily at 4 AM and backup configs at 3 AM (cap logs at 1 MB)
+RUN printf '%s\n' \
+    '0 4 * * * ([ ! -f /config/tracker.log ] || [ "$(wc -c < /config/tracker.log)" -le 1048576 ] || (tail -n 500 /config/tracker.log > /config/tracker.log.tmp && mv /config/tracker.log.tmp /config/tracker.log)); /config/script/tracker.sh /config/aria2.conf RPC >> /config/tracker.log 2>&1' \
+    '0 3 * * * ([ ! -f /config/backup.log ] || [ "$(wc -c < /config/backup.log)" -le 1048576 ] || (tail -n 500 /config/backup.log > /config/backup.log.tmp && mv /config/backup.log.tmp /config/backup.log)); /config/script/backup.sh >> /config/backup.log 2>&1' \
+    > /etc/crontabs/root
 # Start crond as an s6 service so it runs alongside aria2c
 RUN mkdir -p /etc/services.d/crond && \
     printf '#!/usr/bin/with-contenv sh\nexec crond -f\n' > /etc/services.d/crond/run && \

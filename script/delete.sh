@@ -38,12 +38,24 @@ CHECK_CORE_FILE() {
 
 CHECK_RPC_CONECTION() {
     READ_ARIA2_CONF
-    if [[ "${RPC_SECRET}" ]]; then
-        RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.getVersion","id":"P3TERX","params":["token:'${RPC_SECRET}'"]}'
+    if command -v jq >/dev/null 2>&1; then
+        if [[ "${RPC_SECRET}" ]]; then
+            RPC_PAYLOAD=$(jq -n --arg token "token:${RPC_SECRET}" \
+                '{jsonrpc:"2.0",method:"aria2.getVersion",id:"P3TERX",params:[$token]}')
+        else
+            RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.getVersion","id":"P3TERX"}'
+        fi
     else
-        RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.getVersion","id":"P3TERX"}'
+        local esc_secret
+        esc_secret=$(printf '%s' "${RPC_SECRET}" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        if [[ "${RPC_SECRET}" ]]; then
+            RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.getVersion","id":"P3TERX","params":["token:'"${esc_secret}"'"]}'
+        else
+            RPC_PAYLOAD='{"jsonrpc":"2.0","method":"aria2.getVersion","id":"P3TERX"}'
+        fi
     fi
-    (curl "${RPC_ADDRESS}" -fsSd "${RPC_PAYLOAD}" || curl "https://${RPC_ADDRESS}" -kfsSd "${RPC_PAYLOAD}") >/dev/null
+    (curl --connect-timeout 5 --max-time 10 -H "Content-Type: application/json" -fsSd "${RPC_PAYLOAD}" "${RPC_ADDRESS}" ||
+        curl --connect-timeout 5 --max-time 10 -H "Content-Type: application/json" -kfsSd "${RPC_PAYLOAD}" "https://${RPC_ADDRESS}") >/dev/null
 }
 
 DELETE_ON_STOP() {

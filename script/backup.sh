@@ -7,7 +7,9 @@ RCLONE_RC_URL="${RCLONE_RC_URL:-http://rclone:5572}"
 RCLONE_USER="${RCLONE_USER:-}"
 RCLONE_PASS="${RCLONE_PASS:-}"
 CLOUD_DEST_FILE="${CLOUD_DEST_FILE:-/config/cloud-destinations.json}"
-BACKUP_DIR="$(mktemp -d /tmp/aria2-backup.XXXXXX)"
+BACKUP_STAGING_ROOT="${BACKUP_STAGING_ROOT:-/downloads}"
+BACKUP_DIR="$(mktemp -d "${BACKUP_STAGING_ROOT}/.aria2-backup.XXXXXX")"
+chmod 700 "$BACKUP_DIR"
 DATE=$(date +%Y%m%d)
 
 trap 'rm -rf "$BACKUP_DIR"' EXIT
@@ -58,7 +60,7 @@ PAYLOAD=$(jq -n \
     --arg dstFs "$TARGET_DEST" \
     '{srcFs:$srcFs,dstFs:$dstFs}')
 
-RAW_RESP=$(curl -sS -u "${RCLONE_USER}:${RCLONE_PASS}" \
+RAW_RESP=$(curl -sS --connect-timeout 10 --max-time 300 -u "${RCLONE_USER}:${RCLONE_PASS}" \
     -H "Content-Type: application/json" \
     --data-binary "$PAYLOAD" \
     -w '\n%{http_code}' \

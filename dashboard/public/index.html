@@ -2212,8 +2212,9 @@
             if (elDownCount) elDownCount.textContent = String(downloads.length);
             if (elUpCount) elUpCount.textContent = String(uploads.length);
             if (elTotalOps) elTotalOps.textContent = `${downloads.length + uploads.length} active`;
+            const rcloneUp = Number(data.network?.rcloneUp ?? up) || 0;
             if (elDownListSpeed) elDownListSpeed.textContent = `${formatSpeed(down)} MB/s`;
-            if (elUpListSpeed) elUpListSpeed.textContent = `${formatSpeed(up)} MB/s`;
+            if (elUpListSpeed) elUpListSpeed.textContent = `${formatSpeed(rcloneUp)} MB/s`;
 
             renderTransfers(document.getElementById('download-list'), downloads, 'var(--accent-down)', 'No active downloads');
             renderTransfers(document.getElementById('upload-list'), uploads, 'var(--accent-up)', 'No active uploads');

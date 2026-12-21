@@ -56,8 +56,6 @@ rotate_log() {
     fi
 }
 
-rotate_log
-
 #################################
 # AUTH & DEPENDENCY CHECK
 #################################
@@ -91,6 +89,7 @@ while ! flock -n 9; do
 done
 
 log "[INFO] Lock acquired after ${ELAPSED}s, starting upload..."
+rotate_log
 
 #################################
 # INPUT
@@ -235,6 +234,17 @@ if [ "${#CLEAN_DESTS[@]}" -eq 0 ]; then
     exit 0
 fi
 
+stop_rclone_job() {
+    local job_id="$1"
+    local stop_payload
+    stop_payload=$(jq -n --argjson jobid "$job_id" '{jobid:$jobid}')
+    curl -fsS --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time 10 \
+        -u "$RCLONE_AUTH" \
+        -H "Content-Type: application/json" \
+        --data-binary "$stop_payload" \
+        "$RCLONE_RC_URL/job/stop" >/dev/null 2>&1 || true
+}
+
 #################################
 # UPLOAD FUNCTION (single destination)
 #################################
@@ -311,6 +321,7 @@ do_upload() {
             POLL_FAILURES=$((POLL_FAILURES + 1))
             if [ "$POLL_FAILURES" -ge "$MAX_POLL_FAILURES" ]; then
                 log "[ERROR] Lost contact with rclone job $JOB_ID after ${POLL_FAILURES} consecutive poll failures"
+                stop_rclone_job "$JOB_ID"
                 return 1
             fi
             sleep "$POLL_INTERVAL"
@@ -333,12 +344,14 @@ do_upload() {
 
         if [ -n "$ERROR_MSG" ]; then
             log "[ERROR] Upload job $JOB_ID error on $REMOTE_DEST: $ERROR_MSG"
+            stop_rclone_job "$JOB_ID"
             return 1
         fi
 
         NOW=$(date +%s)
         if [ $((NOW - START_TIME)) -gt "$MAX_POLL_TIME" ]; then
             log "[ERROR] Upload to $REMOTE_DEST timed out after ${MAX_POLL_TIME}s"
+            stop_rclone_job "$JOB_ID"
             return 1
         fi
 

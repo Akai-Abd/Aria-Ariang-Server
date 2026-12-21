@@ -54,12 +54,27 @@ echo "⚙️ [5/5] Running pre-flight setup & launching containers..."
 chmod +x setup.sh check.sh
 ./setup.sh
 
+if [ -n "${DOMAIN:-}" ] && [ "$DOMAIN" != "nexly.dpdns.org" ]; then
+    echo "  → Configuring domain '${DOMAIN}' in .env and aria2-nginx.conf..."
+    awk -v val="DOMAIN=${DOMAIN}" '
+        /^DOMAIN=/ { print val; done=1; next }
+        { print }
+        END { if (!done) print val }
+    ' .env > .env.tmp && mv .env.tmp .env && chmod 600 .env
+    awk -v d="$DOMAIN" '{ gsub(/nexly\.dpdns\.org/, d); print }' aria2-nginx.conf > aria2-nginx.conf.tmp && mv aria2-nginx.conf.tmp aria2-nginx.conf
+fi
+
+if grep -q 'nexly\.dpdns\.org' aria2-nginx.conf; then
+    echo "  ⚠️ Warning: aria2-nginx.conf still uses 'nexly.dpdns.org' and Cloudflare AOP mTLS."
+    echo "     Pass DOMAIN=yourdomain.com or update aria2-nginx.conf + certs/ before exposing publicly (see DEPLOYMENT.md)."
+fi
+
 echo "🚀 Starting Docker Compose stack..."
 if groups "$USER" | grep -q docker; then
-    docker compose pull
-    docker compose up -d
+    docker compose -f docker-compose.yml pull
+    docker compose -f docker-compose.yml up -d --remove-orphans
 else
-    sg docker -c "docker compose pull && docker compose up -d"
+    sg docker -c "docker compose -f docker-compose.yml pull && docker compose -f docker-compose.yml up -d --remove-orphans"
 fi
 
 echo ""

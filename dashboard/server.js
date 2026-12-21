@@ -11,10 +11,49 @@ const app = express();
 const ALLOWED_ORIGIN = process.env.CORS_ORIGIN || false;
 app.use(cors({ origin: ALLOWED_ORIGIN }));
 app.use(express.json({ limit: '1mb' }));
-app.use(express.static('public'));
 
 const server = http.createServer(app);
 const io = socketIo(server, { cors: { origin: ALLOWED_ORIGIN } });
+
+// Optional app-level HTTP Basic Auth (recommended when not behind Cloudflare Access)
+const DASHBOARD_USER = process.env.DASHBOARD_USER || '';
+const DASHBOARD_PASS = process.env.DASHBOARD_PASS || '';
+const hasBasicAuth = Boolean(DASHBOARD_USER && DASHBOARD_PASS);
+
+function safeEqualString(a, b) {
+    const bufA = Buffer.from(String(a));
+    const bufB = Buffer.from(String(b));
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function checkBasicAuthHeader(authHeader) {
+    if (!hasBasicAuth) return true;
+    if (typeof authHeader !== 'string' || !authHeader.startsWith('Basic ')) return false;
+    const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf8');
+    const sep = decoded.indexOf(':');
+    if (sep === -1) return false;
+    const user = decoded.slice(0, sep);
+    const pass = decoded.slice(sep + 1);
+    return safeEqualString(user, DASHBOARD_USER) && safeEqualString(pass, DASHBOARD_PASS);
+}
+
+if (hasBasicAuth) {
+    app.use((req, res, next) => {
+        if (req.path === '/api/health') return next();
+        if (checkBasicAuthHeader(req.headers.authorization)) return next();
+        res.setHeader('WWW-Authenticate', 'Basic realm="Nexly Live Dashboard"');
+        return res.status(401).json({ error: 'Authentication required' });
+    });
+    io.use((socket, next) => {
+        if (checkBasicAuthHeader(socket.handshake?.headers?.authorization)) return next();
+        return next(new Error('Authentication required'));
+    });
+} else if (require.main === module) {
+    console.warn('[WARN] DASHBOARD_USER/DASHBOARD_PASS not set — dashboard relies on reverse-proxy/Cloudflare Access auth.');
+}
+
+app.use(express.static('public'));
 
 // Globals
 global.ticks = 0;
@@ -98,6 +137,16 @@ function getRecentLogs(count = 50) {
     return [];
 }
 
+function computeNextLogStart(prevSize, currSize) {
+    if (currSize > prevSize) return prevSize;
+    if (currSize < prevSize) return currSize > 0 ? 0 : null;
+    return null;
+}
+
+function isHttpHealthy(status) {
+    return typeof status === 'number' && status >= 100 && status < 500;
+}
+
 let lastLogSize = 0;
 function startLogWatcher() {
     try {
@@ -106,8 +155,9 @@ function startLogWatcher() {
 
     console.log(`Watching log file: ${LOG_FILE} (initial size: ${lastLogSize})`);
     fs.watchFile(LOG_FILE, { interval: 1000 }, (curr) => {
-        if (curr.size > lastLogSize) {
-            const stream = fs.createReadStream(LOG_FILE, { start: lastLogSize, end: curr.size - 1, encoding: 'utf8' });
+        const startOffset = computeNextLogStart(lastLogSize, curr.size);
+        if (startOffset !== null) {
+            const stream = fs.createReadStream(LOG_FILE, { start: startOffset, end: curr.size - 1, encoding: 'utf8' });
             let buffer = '';
             stream.on('data', chunk => { buffer += chunk; });
             stream.on('error', err => console.error('[LOGS] Stream read error:', err.message));
@@ -117,11 +167,8 @@ function startLogWatcher() {
                     .filter(Boolean);
                 lines.forEach(line => io.emit('log', line));
             });
-            lastLogSize = curr.size;
-        } else if (curr.size < lastLogSize) {
-            // File truncated (copytruncate rotation or manual clear)
-            lastLogSize = curr.size;
         }
+        lastLogSize = curr.size;
     });
 }
 
@@ -130,7 +177,7 @@ async function callAria2(method, params = []) {
         const payload = {
             jsonrpc: '2.0',
             method: `aria2.${method}`,
-            id: 'zesty',
+            id: 'nexly',
             params: [`token:${ARIA2_SECRET}`, ...params]
         };
         const response = await axios.post(ARIA2_URL, payload, { timeout: 2000 });
@@ -286,11 +333,17 @@ async function checkServiceHealth() {
     lastHealthCheck = now;
 
     const timeout = 1500;
+    const probeHttp = (url) => axios.get(url, { timeout, validateStatus: () => true })
+        .then((res) => {
+            if (isHttpHealthy(res.status)) return true;
+            throw new Error(`HTTP ${res.status}`);
+        });
+    const fbHealthUrl = new URL('health', SERVICES.filebrowser).toString();
     const checks = await Promise.allSettled([
         axios.post(SERVICES.aria2, { jsonrpc: '2.0', method: 'aria2.getVersion', id: 'health', params: [`token:${ARIA2_SECRET}`] }, { timeout }),
         axios.post(`${SERVICES.rclone}/core/version`, {}, { timeout, auth: { username: RCLONE_USER, password: RCLONE_PASS } }),
-        axios.head(SERVICES.filebrowser, { timeout }).catch(e => { if (e.response) return true; throw e; }),
-        axios.head(SERVICES.portainer, { timeout }).catch(e => { if (e.response) return true; throw e; })
+        probeHttp(fbHealthUrl),
+        probeHttp(SERVICES.portainer)
     ]);
 
     cachedHealth = {
@@ -305,7 +358,7 @@ async function checkServiceHealth() {
 async function fetchStats() {
     const stats = {
         timestamp: Date.now(),
-        network: { down: 0, up: 0 },
+        network: { down: 0, up: 0, rcloneUp: 0 },
         activeTransfers: { downloads: [], uploads: [] },
         trackers: { active: 0, dead: 0 },
         system: {
@@ -319,8 +372,8 @@ async function fetchStats() {
     // Aria2
     const ariaGlobal = await callAria2('getGlobalStat');
     if (ariaGlobal && ariaGlobal.result) {
-        stats.network.down += parseInt(ariaGlobal.result.downloadSpeed);
-        stats.network.up += parseInt(ariaGlobal.result.uploadSpeed);
+        stats.network.down += parseInt(ariaGlobal.result.downloadSpeed, 10) || 0;
+        stats.network.up += parseInt(ariaGlobal.result.uploadSpeed, 10) || 0;
     }
     const ariaActive = await callAria2('tellActive', [['gid', 'totalLength', 'completedLength', 'downloadSpeed', 'files']]);
     if (ariaActive && ariaActive.result) {
@@ -360,8 +413,9 @@ async function fetchStats() {
 
     if (rcloneStats && Array.isArray(rcloneStats.transferring) && rcloneStats.transferring.length > 0) {
         rcloneStats.transferring.forEach(transfer => {
-            const speed = transfer.speed || transfer.speedAvg || 0;
+            const speed = Number(transfer.speed || transfer.speedAvg) || 0;
             stats.network.up += speed;
+            stats.network.rcloneUp += speed;
             stats.activeTransfers.uploads.push({
                 name: transfer.name,
                 progress: transfer.percentage || 0,
@@ -403,13 +457,16 @@ async function getWorkingTrackers() {
     }
 }
 
+function normalizeTrackerUrl(url) {
+    return String(url || '').trim().toLowerCase().replace(/\/+$/, '');
+}
+
 function filterDeadTrackers(currentTrackers, workingTrackers) {
     if (!Array.isArray(workingTrackers) || workingTrackers.length === 0) {
         return currentTrackers;
     }
-    return currentTrackers.filter(tracker =>
-        workingTrackers.some(wt => tracker.includes(wt) || wt.includes(tracker))
-    );
+    const workingSet = new Set(workingTrackers.map(normalizeTrackerUrl).filter(Boolean));
+    return currentTrackers.filter(tracker => workingSet.has(normalizeTrackerUrl(tracker)));
 }
 
 async function cleanupDeadTrackers(gid = null) {
@@ -541,6 +598,10 @@ app.post('/api/add-trackers', async (req, res) => {
     if (!trackerUrls || !Array.isArray(trackerUrls)) {
         return res.status(400).json({ error: 'trackerUrls must be an array' });
     }
+    const cleanTrackerUrls = trackerUrls.map((u) => (typeof u === 'string' ? u.trim() : null));
+    if (cleanTrackerUrls.some((u) => !u || /[,\s]/.test(u))) {
+        return res.status(400).json({ error: 'trackerUrls entries must be non-empty strings without commas or whitespace' });
+    }
 
     // If no gid specified, add to first active download
     let targetGid = gid;
@@ -553,7 +614,7 @@ app.post('/api/add-trackers', async (req, res) => {
         }
     }
 
-    const added = await addTrackersToDownload(targetGid, trackerUrls);
+    const added = await addTrackersToDownload(targetGid, cleanTrackerUrls);
     res.json({ success: true, added, gid: targetGid });
 });
 
@@ -659,15 +720,19 @@ app.put('/api/cloud/destinations/:id', (req, res) => {
     const idx = data.destinations.findIndex(d => d.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Not found' });
     const allowed = ['name', 'remote', 'path', 'enabled', 'icon'];
+    const body = req.body || {};
     for (const key of allowed) {
-        if (Object.prototype.hasOwnProperty.call(req.body, key)) {
-            if (key === 'enabled' && typeof req.body[key] !== 'boolean') {
+        if (Object.prototype.hasOwnProperty.call(body, key)) {
+            if (key === 'enabled' && typeof body[key] !== 'boolean') {
                 return res.status(400).json({ error: 'enabled must be a boolean' });
             }
-            if (key !== 'enabled' && typeof req.body[key] !== 'string') {
+            if (key !== 'enabled' && typeof body[key] !== 'string') {
                 return res.status(400).json({ error: `${key} must be a string` });
             }
-            data.destinations[idx][key] = req.body[key];
+            if ((key === 'name' || key === 'remote') && !body[key].trim()) {
+                return res.status(400).json({ error: `${key} must be a non-empty string` });
+            }
+            data.destinations[idx][key] = (key === 'name' || key === 'remote') ? body[key].trim() : body[key];
         }
     }
     writeCloudDestinations(data);
@@ -830,8 +895,8 @@ if (require.main === module) {
     });
 
     server.listen(PORT, () => {
-        console.log(`Zesty Live Dashboard running on port ${PORT}`);
+        console.log(`Nexly Live Dashboard running on port ${PORT}`);
     });
 }
 
-module.exports = { app, formatSizeMb, atomicWriteFile, validateRcloneConfig, filterDeadTrackers };
+module.exports = { app, formatSizeMb, atomicWriteFile, validateRcloneConfig, filterDeadTrackers, isHttpHealthy, computeNextLogStart };

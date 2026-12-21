@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PASS=0
+FAIL=0
+
+pass() { echo "PASS: $1"; PASS=$((PASS + 1)); }
+fail() { echo "FAIL: $1 — $2" >&2; FAIL=$((FAIL + 1)); }
+
+TMP_ROOT="$(mktemp -d)"
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+# --- Test 1: backup.sh stages backup under shared /downloads path and uses curl timeouts ---
+test_backup_shared_staging_and_timeout() {
+    local tdir="$TMP_ROOT/backup"
+    mkdir -p "$tdir/bin" "$tdir/downloads" "$tdir/config"
+    local log="$tdir/curl_args.log"
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$MOCK_CURL_LOG"
+printf '{}\n200\n'
+EOF
+    chmod +x "$tdir/bin/curl"
+
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"","enabled":true}]}' > "$tdir/config/cloud-destinations.json"
+    PATH="$tdir/bin:$PATH" MOCK_CURL_LOG="$log" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        CLOUD_DEST_FILE="$tdir/config/cloud-destinations.json" \
+        BACKUP_STAGING_ROOT="$tdir/downloads" \
+        bash "$REPO_ROOT/script/backup.sh" >/dev/null 2>&1 || true
+
+    if ! [ -s "$log" ]; then
+        fail "backup.sh invokes curl" "curl was not called"
+        return
+    fi
+    local args
+    args="$(cat "$log")"
+    if [[ "$args" != *"--connect-timeout"* ]] || [[ "$args" != *"--max-time"* ]]; then
+        fail "backup.sh sets curl timeouts" "missing --connect-timeout/--max-time in: $args"
+        return
+    fi
+    if [[ "$args" == *"/tmp/aria2-backup."* ]]; then
+        fail "backup.sh avoids unshared /tmp" "still staged under /tmp: $args"
+        return
+    fi
+    if [[ "$args" != *"$tdir/downloads/.aria2-backup."* ]]; then
+        fail "backup.sh stages under BACKUP_STAGING_ROOT" "unexpected srcFs in: $args"
+        return
+    fi
+    pass "backup.sh stages under shared path and sets curl timeouts"
+}
+
+# --- Test 2: script/core DELETE_TORRENT_FILES handles multiple files and spaces ---
+test_core_delete_multiple_torrents_with_spaces() {
+    local tdir="$TMP_ROOT/core_torrents"
+    mkdir -p "$tdir/dl" "$tdir/cfg"
+    touch "$tdir/dl/keep one.torrent"
+    touch "$tdir/dl/remove two.torrent"
+    touch "$tdir/dl/remove_three.torrent"
+    echo "gid=1 remove keep one" > "$tdir/cfg/aria2.session"
+
+    bash -c '
+        source "$1"
+        ARIA2_SESSION="$2"
+        DOWNLOAD_DIR="$3"
+        SAVE_SESSION_INTERVAL=-1
+        DELETE_TORRENT_FILES
+    ' _ "$REPO_ROOT/script/core" "$tdir/cfg/aria2.session" "$tdir/dl" >/dev/null 2>&1 || true
+
+    if [ ! -f "$tdir/dl/keep one.torrent" ]; then
+        fail "core DELETE_TORRENT_FILES keeps active torrent with spaces" "keep one.torrent was deleted"
+        return
+    fi
+    if [ -f "$tdir/dl/remove two.torrent" ] || [ -f "$tdir/dl/remove_three.torrent" ]; then
+        fail "core DELETE_TORRENT_FILES removes stale torrents" "remaining: $(ls "$tdir/dl")"
+        return
+    fi
+    pass "core DELETE_TORRENT_FILES handles multiple files and spaces"
+}
+
+# --- Test 3: script/core RPC_TASK_INFO escapes quotes in RPC_SECRET and sets curl timeouts ---
+test_core_rpc_escaping_and_timeout() {
+    local tdir="$TMP_ROOT/core_rpc"
+    mkdir -p "$tdir/bin"
+    local log="$tdir/curl_args.log"
+    local payload_log="$tdir/payload.log"
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$MOCK_CURL_LOG"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -fsSd|-kfsSd) printf '%s' "$2" > "$MOCK_PAYLOAD_LOG"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+printf '{"result":{"status":"removed"}}\n'
+EOF
+    chmod +x "$tdir/bin/curl"
+
+    PATH="$tdir/bin:$PATH" MOCK_CURL_LOG="$log" MOCK_PAYLOAD_LOG="$payload_log" bash -c '
+        source "$1"
+        RPC_SECRET="sec\"ret\\123"
+        TASK_GID="abcdef1234567890"
+        RPC_ADDRESS="127.0.0.1:6800/jsonrpc"
+        RPC_TASK_INFO >/dev/null
+    ' _ "$REPO_ROOT/script/core" >/dev/null 2>&1 || true
+
+    local args
+    args="$(cat "$log")"
+    if [[ "$args" != *"--connect-timeout"* ]] || [[ "$args" != *"--max-time"* ]]; then
+        fail "core RPC_TASK_INFO sets curl timeouts" "missing timeouts in: $args"
+        return
+    fi
+    local payload
+    payload="$(cat "$payload_log" 2>/dev/null || true)"
+    if ! printf '%s' "$payload" | jq -e '.params[0] == "token:sec\"ret\\123"' >/dev/null 2>&1; then
+        fail "core RPC_TASK_INFO produces valid escaped JSON" "bad payload: $payload"
+        return
+    fi
+    pass "core RPC_TASK_INFO escapes RPC_SECRET and sets curl timeouts"
+}
+
+# --- Test 4: upload.sh stops stale rclone job before retrying after poll failures ---
+test_upload_stops_stale_job_on_retry() {
+    local tdir="$TMP_ROOT/upload_stop"
+    mkdir -p "$tdir/bin" "$tdir/cfg" "$tdir/dl"
+    local calls="$tdir/calls.log"
+    local start_count="$tdir/start_count"
+    echo "0" > "$start_count"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$MOCK_CALLS"
+if [[ "$*" == *"/operations/copyfile"* ]]; then
+    c=$(cat "$MOCK_START_COUNT")
+    c=$((c + 1))
+    echo "$c" > "$MOCK_START_COUNT"
+    echo "{\"jobid\":$((100 + c))}"
+    exit 0
+fi
+if [[ "$*" == *"/job/status"* ]]; then
+    c=$(cat "$MOCK_START_COUNT")
+    if [ "$c" -eq 1 ]; then
+        # Simulate lost contact for attempt 1
+        exit 28
+    fi
+    echo '{"finished":true,"success":true}'
+    exit 0
+fi
+if [[ "$*" == *"/job/stop"* ]]; then
+    echo '{}'
+    exit 0
+fi
+exit 0
+EOF
+    chmod +x "$tdir/bin/curl"
+
+    # Provide a local fake sleep so retries run instantly
+    cat > "$tdir/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+    chmod +x "$tdir/bin/sleep"
+
+    # Use a temp copy of upload.sh pointing /downloads at $tdir/dl
+    sed "s|/downloads|$tdir/dl|g" "$REPO_ROOT/script/upload.sh" > "$tdir/upload.sh"
+    chmod +x "$tdir/upload.sh"
+    echo "data" > "$tdir/dl/sample.bin"
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"","enabled":true}]}' > "$tdir/cfg/cloud-destinations.json"
+    touch "$tdir/cfg/upload.log" "$tdir/cfg/script.conf" "$tdir/cfg/aria2.conf"
+
+    PATH="$tdir/bin:$PATH" \
+        MOCK_CALLS="$calls" MOCK_START_COUNT="$start_count" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        CLOUD_DEST_FILE="$tdir/cfg/cloud-destinations.json" \
+        ARIA2_CONF="$tdir/cfg/aria2.conf" \
+        SCRIPT_CONF="$tdir/cfg/script.conf" \
+        LOG_FILE="$tdir/cfg/upload.log" \
+        LOCK_FILE="$tdir/cfg/upload.lock" \
+        STABILITY_WAIT=0 POLL_INTERVAL=0 \
+        bash "$tdir/upload.sh" "" 1 "$tdir/dl/sample.bin" >/dev/null 2>&1 || true
+
+    if ! grep -q '/job/stop' "$calls"; then
+        fail "upload.sh calls job/stop before retrying failed poll" "no /job/stop call recorded"
+        return
+    fi
+    if [ -e "$tdir/dl/sample.bin" ]; then
+        fail "upload.sh removes local file after retry succeeds" "sample.bin still exists"
+        return
+    fi
+    pass "upload.sh stops stale job on retry and cleans up after success"
+}
+
+# --- Test 5: upload.sh keeps local file when any destination fails ---
+test_upload_keeps_file_on_failure() {
+    local tdir="$TMP_ROOT/upload_keep"
+    mkdir -p "$tdir/bin" "$tdir/cfg" "$tdir/dl"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" == *"/operations/copyfile"* ]]; then
+    echo '{"jobid":42}'
+    exit 0
+fi
+if [[ "$*" == *"/job/status"* ]]; then
+    echo '{"finished":true,"success":false,"error":"quota exceeded"}'
+    exit 0
+fi
+exit 0
+EOF
+    chmod +x "$tdir/bin/curl"
+    cat > "$tdir/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+    chmod +x "$tdir/bin/sleep"
+
+    sed "s|/downloads|$tdir/dl|g" "$REPO_ROOT/script/upload.sh" > "$tdir/upload.sh"
+    chmod +x "$tdir/upload.sh"
+    echo "important" > "$tdir/dl/keep.bin"
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"","enabled":true}]}' > "$tdir/cfg/cloud-destinations.json"
+    touch "$tdir/cfg/upload.log" "$tdir/cfg/script.conf" "$tdir/cfg/aria2.conf"
+
+    set +e
+    PATH="$tdir/bin:$PATH" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        CLOUD_DEST_FILE="$tdir/cfg/cloud-destinations.json" \
+        ARIA2_CONF="$tdir/cfg/aria2.conf" \
+        SCRIPT_CONF="$tdir/cfg/script.conf" \
+        LOG_FILE="$tdir/cfg/upload.log" \
+        LOCK_FILE="$tdir/cfg/upload.lock" \
+        STABILITY_WAIT=0 POLL_INTERVAL=0 \
+        bash "$tdir/upload.sh" "" 1 "$tdir/dl/keep.bin" >/dev/null 2>&1
+    rc=$?
+    set -e
+
+    if [ "$rc" -eq 0 ]; then
+        fail "upload.sh exits non-zero on failure" "exited 0"
+        return
+    fi
+    if [ ! -f "$tdir/dl/keep.bin" ]; then
+        fail "upload.sh keeps local file on failure" "keep.bin was deleted"
+        return
+    fi
+    pass "upload.sh keeps local file when upload fails"
+}
+
+# --- Test 6: upload.sh rotates log only after acquiring flock ---
+test_upload_rotates_after_lock() {
+    local rot_line lock_line
+    rot_line="$(grep -n '^rotate_log$' "$REPO_ROOT/script/upload.sh" | head -n1 | cut -d: -f1)"
+    lock_line="$(grep -n 'Lock acquired' "$REPO_ROOT/script/upload.sh" | head -n1 | cut -d: -f1)"
+    if [ -z "$rot_line" ] || [ -z "$lock_line" ] || [ "$rot_line" -lt "$lock_line" ]; then
+        fail "upload.sh runs rotate_log after acquiring lock" "rotate_log line=${rot_line:-none}, lock line=${lock_line:-none}"
+        return
+    fi
+    pass "upload.sh runs rotate_log after acquiring lock"
+}
+
+test_backup_shared_staging_and_timeout
+test_core_delete_multiple_torrents_with_spaces
+test_core_rpc_escaping_and_timeout
+test_upload_stops_stale_job_on_retry
+test_upload_keeps_file_on_failure
+test_upload_rotates_after_lock
+
+echo "---"
+echo "Passed: $PASS  Failed: $FAIL"
+[ "$FAIL" -eq 0 ]

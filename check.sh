@@ -63,10 +63,10 @@ fi
 # --- 2. DISK USAGE ---
 echo -e "\n${YELLOW}${ICON_DISK}  DISK STORAGE${RESET}"
 echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
-# Parse df output for downloads storage (falls back to root)
+# Parse POSIX df output for downloads storage (falls back to root; -P prevents line wrapping)
 DISK_TARGET="$PROJECT_DIR/downloads"
 [ -d "$DISK_TARGET" ] || DISK_TARGET="/"
-DF_OUT=$(df -h "$DISK_TARGET" | tail -n 1)
+DF_OUT=$(df -Ph "$DISK_TARGET" | tail -n 1)
 SIZE=$(echo "$DF_OUT" | awk '{print $2}')
 USED=$(echo "$DF_OUT" | awk '{print $3}')
 AVAIL=$(echo "$DF_OUT" | awk '{print $4}')
@@ -75,6 +75,7 @@ echo -e "   ${BOLD}Storage ($DISK_TARGET) ${RESET}"
 echo -e "   Used: ${RED}$USED${RESET} / ${GREEN}$SIZE${RESET}  (Free: ${BLUE}$AVAIL${RESET})"
 # Draw bar
 PERCENT=${PCT%\%}
+[[ "$PERCENT" =~ ^[0-9]+$ ]] || PERCENT=0
 BAR_LEN=40
 FILLED=$((PERCENT * BAR_LEN / 100))
 EMPTY=$((BAR_LEN - FILLED))
@@ -86,11 +87,16 @@ printf "] ${BOLD}%s${RESET}\n" "$PCT"
 # --- 3. DOCKER SERVICES ---
 echo -e "\n${BLUE}${ICON_DOCKER}  CONTAINER STATUS${RESET}"
 echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
-printf "   ${BOLD}%-15s %-30s %-10s${RESET}\n" "SERVICE" "STATUS" "UPTIME"
-if DOCKER_OUT=$(docker ps --format "{{.Names}}|{{.Status}}" 2>&1); then
-    while IFS='|' read -r NAME STATUS; do
-        [ -z "$NAME" ] && continue
-        if [[ "$STATUS" == *"Up"* ]]; then
+printf "   ${BOLD}%-16s %-30s %-10s${RESET}\n" "SERVICE" "STATUS" "UPTIME"
+EXPECTED_CONTAINERS=(aria2-pro nginx-proxy rclone filebrowser portainer nexly-dashboard)
+if DOCKER_OUT=$(docker ps -a --format "{{.Names}}|{{.Status}}" 2>&1); then
+    for EXPECTED in "${EXPECTED_CONTAINERS[@]}"; do
+        STATUS=$(printf '%s\n' "$DOCKER_OUT" | awk -F'|' -v name="$EXPECTED" '$1==name {print $2; exit}')
+        if [ -z "$STATUS" ]; then
+            STATE="${RED}● Missing${RESET}"
+            UPTIME="-"
+            FAILED=1
+        elif [[ "$STATUS" == *"Up"* ]]; then
             STATE="${GREEN}● Online${RESET}"
             UPTIME=$(echo "$STATUS" | sed 's/Up //;s/ (.*)//')
         else
@@ -98,8 +104,8 @@ if DOCKER_OUT=$(docker ps --format "{{.Names}}|{{.Status}}" 2>&1); then
             UPTIME="-"
             FAILED=1
         fi
-        printf "   %-15s %-40b %-10s\n" "$NAME" "$STATE" "$UPTIME"
-    done <<< "$DOCKER_OUT"
+        printf "   %-16s %-40b %-10s\n" "$EXPECTED" "$STATE" "$UPTIME"
+    done
 else
     echo -e "   ${RED}${ICON_X}  Docker unreachable: ${DOCKER_OUT}${RESET}"
     FAILED=1
@@ -113,7 +119,8 @@ if ! command -v jq >/dev/null 2>&1; then
 elif [ -z "$RCLONE_USER" ] || [ -z "$RCLONE_PASS" ]; then
     echo -e "   ${YELLOW}RCLONE_USER / RCLONE_PASS not set in .env${RESET}"
 else
-    STATS=$(docker exec rclone rclone rc core/stats --rc-user="$RCLONE_USER" --rc-pass="$RCLONE_PASS" 2>/dev/null || true)
+    STATS=$(docker exec -e RCLONE_RC_USER="$RCLONE_USER" -e RCLONE_RC_PASS="$RCLONE_PASS" \
+        rclone rclone rc core/stats --rc-addr=http://127.0.0.1:5572 2>/dev/null || true)
     if [ -z "$STATS" ]; then
         echo -e "   ${RED}Unable to fetch stats (Rclone API unreachable)${RESET}"
         FAILED=1
@@ -153,11 +160,12 @@ else
         if [ -n "$ABOUT" ]; then break; fi
         sleep 1
     done
-    if [ -n "$ABOUT" ]; then
+    if [ -n "$ABOUT" ] && jq -e 'type == "object"' <<< "$ABOUT" >/dev/null 2>&1; then
         rm -f "$ERR_LOG"
-        O_TOTAL=$(echo "$ABOUT" | jq -r '.total | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
-        O_USED=$(echo "$ABOUT" | jq -r '.used | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
-        O_FREE=$(echo "$ABOUT" | jq -r '.free | if . then (. / 1099511627776 * 100 | round / 100) | tostring + " TiB" else "Unknown" end')
+        fmt_bytes='def fmt: if . == null then "Unknown" elif . >= 1099511627776 then ((. / 1099511627776 * 100 | round / 100) | tostring) + " TiB" else ((. / 1073741824 * 100 | round / 100) | tostring) + " GiB" end; fmt'
+        O_TOTAL=$(echo "$ABOUT" | jq -r ".total | $fmt_bytes")
+        O_USED=$(echo "$ABOUT" | jq -r ".used | $fmt_bytes")
+        O_FREE=$(echo "$ABOUT" | jq -r ".free | $fmt_bytes")
         echo -e "   ${CYAN}${CLOUD_REMOTE}:${RESET}  ${GREEN}Total : $O_TOTAL${RESET}   |   ${RED}Used : $O_USED${RESET}   |   ${BLUE}Free : $O_FREE${RESET}"
     else
         echo -e "   ${RED}${ICON_WARN}  Connection Failed (${CLOUD_REMOTE}:)${RESET}"

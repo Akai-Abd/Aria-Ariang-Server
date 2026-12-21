@@ -1,5 +1,5 @@
 {
-  "name": "zesty-live-dashboard",
+  "name": "nexly-live-dashboard",
   "version": "1.0.0",
   "description": "Real-time monitoring dashboard for Aria2 and Rclone",
   "main": "server.js",

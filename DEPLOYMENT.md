@@ -49,7 +49,7 @@ chmod +x setup.sh check.sh
 This automatically:
 - Creates folders (`downloads`, `aria2`, `rclone`, `script`, `certs`, `filebrowser-data`) and file bind-mounts (`aria2/upload.log`, `cloud-destinations.json`)
 - Copies `.env.example` → `.env` with strong random passwords and matches your `PUID`/`PGID`
-- Seeds `aria2/aria2.conf`, `filebrowser-data/config.yaml` (`minLength: 10`), and `.htpasswd`
+- Seeds `aria2/aria2.conf` and `filebrowser-data/config.yaml` (`minLength: 10`), and generates `.htpasswd` if Basic Auth is enabled in `aria2-nginx.conf`
 - Creates a temporary self-signed HTTPS certificate (`certs/aria2.pem`, `certs/aria2.key`)
 - Fetches `certs/authenticated_origin_pull_ca.pem` if missing and enabled in `aria2-nginx.conf`
 - Sets least-privilege permissions (`750` on data/config dirs, `600` on secrets, keys, DB, and logs)
@@ -236,7 +236,8 @@ If you want to connect directly to your domain (no Cloudflare proxy):
      auth_basic off;
      ```
      *(So Aria2 uses `RPC_SECRET` and Rclone API uses `RCLONE_USER`/`RCLONE_PASS` instead of colliding with `.htpasswd`.)*
-   - Your Basic Auth username/password is `FB_USER` / `FB_PASS` from `.env` (already written to `.htpasswd` by `setup.sh`).
+   - Uncomment `- ./.htpasswd:/etc/nginx/.htpasswd:ro` under `nginx-proxy.volumes` in [docker-compose.yml](docker-compose.yml), then re-run `./setup.sh` to generate `.htpasswd` with `FB_USER` / `FB_PASS` from `.env`.
+   - *(Optional)* Also set `DASHBOARD_USER` / `DASHBOARD_PASS` in `.env` for app-level auth on Nexly Live.
 4. Replace the self-signed `certs/aria2.pem` and `certs/aria2.key` with valid **Let's Encrypt** certificates (or mount Certbot's certs and add a `certbot` service with a reload hook).
 5. Start/restart and verify:
    ```bash

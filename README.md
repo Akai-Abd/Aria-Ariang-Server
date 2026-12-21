@@ -635,7 +635,6 @@ Aria-Ariang-Server/
 ├── docker-compose.override.yml     # Git-ignored local dev build override (optional)
 ├── Dockerfile.aria2                # Aria2 Pro + s6 crond image definition
 ├── filebrowser-config.yaml.example # FileBrowser Quantum config template
-├── settings.json                   # Legacy FileBrowser config (no longer mounted)
 ├── setup.sh                        # Pre-flight init, secret gen & permission hardening
 ├── Aria-Ariang Server.md           # Production Requirements Document (PRD)
 ├── CHANGELOG.md                    # Release changelog

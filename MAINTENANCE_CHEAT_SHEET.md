@@ -184,8 +184,8 @@ bash ~/Aria-Ariang-Server/check.sh
 # Pre-flight setup & permission repair
 bash ~/Aria-Ariang-Server/setup.sh
 
-# Clean orphaned .aria2 / .torrent / empty folders (run inside aria2-pro)
-docker exec aria2-pro /config/script/clean.sh
+# Clean orphaned .aria2 / .torrent / empty folders (run inside aria2-pro with Aria2 args: <gid> <num_files> <path>)
+docker exec aria2-pro /config/script/clean.sh "" 1 "/downloads/<file_or_folder>"
 
 # Delete specific downloaded item safely (run inside aria2-pro)
 docker exec aria2-pro /config/script/delete.sh "" 1 "/downloads/<file_or_folder>"
