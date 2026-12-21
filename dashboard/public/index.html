@@ -1,1075 +1,1401 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="en" data-theme="cyan-pink">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nexly Live - Professional Dashboard</title>
-    <meta name="app-version" content="v2.1-panel-borders-1644">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-        <style>
-        /* Modern Cyber-Grid Theme System */
-        :root[data-theme="cyan-pink"],
-        :root {
-            --primary: #00f3ff;      /* Electric Cyan */
-            --secondary: #00a8cc;    /* Cyber Blue */
-            --accent: #ff9f00;       /* Amber Warning */
-            --bg-dark: #06090e;      /* Deep Space Dark */
-            --bg-panel: #0b0f19;     /* Slate Gray Panel */
-            --neon-blue: #00f3ff;
-            --neon-green: #00ff9d;
-            --neon-pink: #ffaa00;    /* Amber/Orange for uploads to match theme */
-            --text-main: #e2e8f0;
-            --text-dim: #64748b;
-            --grid-gap: 20px;
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nexly Live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+        /* ========== THEME TOKENS (PRECISION OBSIDIAN) ========== */
+        :root,
+        :root[data-theme="cyan-pink"] {
+            --bg: #09090b;
+            --surface: #111114;
+            --surface-elevated: #17171b;
+            --surface-inset: #0c0c0f;
+            --border: rgba(255, 255, 255, 0.07);
+            --border-strong: rgba(255, 255, 255, 0.14);
+            --text: #fafafa;
+            --text-muted: #a1a1aa;
+            --text-dim: #71717a;
+            --accent-down: #38bdf8;
+            --accent-down-soft: rgba(56, 189, 248, 0.12);
+            --accent-up: #f59e0b;
+            --accent-up-soft: rgba(245, 158, 11, 0.12);
+            --ok: #22c55e;
+            --ok-soft: rgba(34, 197, 94, 0.1);
+            --ok-border: rgba(34, 197, 94, 0.25);
+            --warn: #f59e0b;
+            --warn-soft: rgba(245, 158, 11, 0.12);
+            --danger: #ef4444;
+            --danger-soft: rgba(239, 68, 68, 0.12);
+            --danger-border: rgba(239, 68, 68, 0.28);
+            --radius: 10px;
+            --radius-sm: 6px;
         }
 
         :root[data-theme="purple-magenta"] {
-            --primary: #ff007f;
-            --secondary: #bd00ff;
-            --accent: #00f3ff;
-            --bg-dark: #08040d;
-            --bg-panel: #12091c;
-            --neon-blue: #ff007f;
-            --neon-green: #00f3ff;
-            --neon-pink: #bd00ff;
-            --text-main: #f1e8f9;
-            --text-dim: #9d8bbb;
-            --grid-gap: 20px;
+            --accent-down: #a78bfa;
+            --accent-down-soft: rgba(167, 139, 250, 0.13);
+            --accent-up: #fb7185;
+            --accent-up-soft: rgba(251, 113, 133, 0.13);
         }
 
         :root[data-theme="matrix-green"] {
-            --primary: #00ff66;
-            --secondary: #008f30;
-            --accent: #ffaa00;
-            --bg-dark: #020604;
-            --bg-panel: #06110a;
-            --neon-blue: #00ff66;
-            --neon-green: #aaff00;
-            --neon-pink: #ffaa00;
-            --text-main: #f0fdf4;
-            --text-dim: #7fba8a;
-            --grid-gap: 20px;
+            --accent-down: #34d399;
+            --accent-down-soft: rgba(52, 211, 153, 0.13);
+            --accent-up: #22d3ee;
+            --accent-up-soft: rgba(34, 211, 238, 0.13);
         }
 
         :root[data-theme="tron-blue"] {
-            --primary: #00d9ff;
-            --secondary: #ff8800;
-            --accent: #00a8cc;
-            --bg-dark: #03070b;
-            --bg-panel: #08111a;
-            --neon-blue: #00d9ff;
-            --neon-green: #00a8cc;
-            --neon-pink: #ff8800;
-            --text-main: #f1f5f9;
-            --text-dim: #7da5c3;
-            --grid-gap: 15px;
+            --accent-down: #818cf8;
+            --accent-down-soft: rgba(129, 140, 248, 0.14);
+            --accent-up: #38bdf8;
+            --accent-up-soft: rgba(56, 189, 248, 0.13);
         }
 
-        /* Global Reset */
-        * {
+        /* ========== RESET & BASE ========== */
+        *, *::before, *::after {
             box-sizing: border-box;
-            transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            min-height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 13px;
+            line-height: 1.45;
+            -webkit-font-smoothing: antialiased;
         }
 
         body {
-            margin: 0;
-            padding: 15px;
-            background-color: var(--bg-dark);
-            /* Dot-matrix and Grid-line background pattern */
-            background-image: 
-                radial-gradient(rgba(0, 243, 255, 0.04) 1px, transparent 0),
-                linear-gradient(rgba(255, 255, 255, 0.005) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255, 255, 255, 0.005) 1px, transparent 1px);
-            background-size: 24px 24px, 48px 48px, 48px 48px;
-            color: var(--text-main);
-            font-family: 'Inter', sans-serif;
-            height: 100vh;
-            overflow: hidden;
-            letter-spacing: 0.3px;
-            position: relative;
+            padding: 16px 20px 32px;
         }
 
-        /* Scanlines Overlay */
-        body::after {
-            content: " ";
-            display: block;
-            position: fixed;
-            top: 0; left: 0; bottom: 0; right: 0;
-            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%), linear-gradient(90deg, rgba(0, 243, 255, 0.015), rgba(255, 170, 0, 0.01));
-            z-index: 99999;
-            background-size: 100% 4px, 6px 100%;
-            pointer-events: none;
-            opacity: 0.3;
+        button, input, select, textarea {
+            font-family: inherit;
+            color: inherit;
         }
 
-        /* Bento Grid Layout */
-        .dashboard-grid {
-            display: grid;
-            grid-template-columns: 280px 1fr 340px;
-            grid-template-rows: 110px 1fr 180px;
-            gap: var(--grid-gap);
-            height: 100%;
-            width: 100%;
+        a {
+            color: inherit;
+            text-decoration: none;
         }
 
-        /* Console Panels */
-        .panel {
-            background: rgba(11, 15, 25, 0.85);
-            border: 1px solid rgba(0, 243, 255, 0.15);
-            border-radius: 4px;
-            padding: 20px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7), inset 0 0 15px rgba(0, 243, 255, 0.03);
+        :focus-visible {
+            outline: 2px solid var(--accent-down);
+            outline-offset: 2px;
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+
+        .tnums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ========== SHELL ========== */
+        .app {
+            max-width: 1480px;
+            margin: 0 auto;
             display: flex;
             flex-direction: column;
-            position: relative;
-            overflow: hidden;
+            gap: 12px;
         }
 
-        .panel:hover {
-            border-color: rgba(0, 243, 255, 0.35);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7), inset 0 0 20px rgba(0, 243, 255, 0.08), 0 0 15px rgba(0, 243, 255, 0.05);
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
         }
 
-        /* Corner Tech Brackets */
-        .panel::before {
-            content: '';
-            position: absolute;
-            top: 0; left: 0;
-            width: 8px; height: 8px;
-            border-top: 2px solid var(--neon-blue);
-            border-left: 2px solid var(--neon-blue);
-        }
-        .panel::after {
-            content: '';
-            position: absolute;
-            bottom: 0; right: 0;
-            width: 8px; height: 8px;
-            border-bottom: 2px solid var(--neon-blue);
-            border-right: 2px solid var(--neon-blue);
-        }
-
-        h2 {
-            margin: 0 0 15px 0;
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: var(--primary);
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            opacity: 0.9;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            padding-bottom: 5px;
-        }
-
-        /* Header Style */
+        /* ========== HEADER ========== */
         .header {
-            grid-column: 1 / -1;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 10px 24px;
-            background: linear-gradient(90deg, rgba(0, 243, 255, 0.05) 0%, rgba(0, 0, 0, 0.3) 100%);
-            border-left: 4px solid var(--neon-blue);
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 10px 14px;
+            position: relative;
+            z-index: 20;
         }
 
-        .header::before { display: none; } /* Disable default panel brackets in header */
-        .header::after { display: none; }
-
-        .logo {
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 24px;
-            font-weight: 700;
-            color: var(--text-main);
-            text-transform: uppercase;
-            letter-spacing: 3px;
-            text-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
+        .brand {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 9px;
+            font-weight: 600;
+            font-size: 14px;
+            letter-spacing: -0.02em;
+            white-space: nowrap;
         }
 
-        .logo span {
-            font-family: 'Share Tech Mono', monospace;
-            font-weight: normal;
+        .brand-mark {
+            width: 26px;
+            height: 26px;
+            border-radius: 7px;
+            background: linear-gradient(135deg, var(--accent-down), var(--accent-up));
+            display: grid;
+            place-items: center;
+            font-size: 12px;
+            font-weight: 700;
+            color: #09090b;
+            flex-shrink: 0;
         }
 
-        /* Badges */
-        .header-badges {
+        .brand-path {
+            font-size: 11px;
+            color: var(--text-dim);
+            font-weight: 400;
+        }
+
+        .service-group {
             display: flex;
-            gap: 15px;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
         }
 
-        .service-badge-header {
-            text-decoration: none;
+        .service-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: var(--radius-sm);
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid var(--border);
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-muted);
+            transition: background 0.15s, border-color 0.15s, color 0.15s;
+        }
+
+        .service-pill:hover {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: var(--border-strong);
+            color: var(--text);
+        }
+
+        .service-pill .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            background: var(--text-dim);
+            flex-shrink: 0;
+        }
+
+        .service-pill.online {
+            color: var(--text);
+        }
+
+        .service-pill.online .dot {
+            background: var(--ok);
+        }
+
+        .service-pill.offline .dot {
+            background: var(--danger);
+        }
+
+        .header-actions {
             display: flex;
             align-items: center;
             gap: 8px;
-            background: rgba(255, 255, 255, 0.02);
-            padding: 6px 12px;
-            border-radius: 2px;
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 11px;
+            flex-wrap: wrap;
         }
 
-        .service-badge-header:hover {
-            background: rgba(255, 255, 255, 0.05);
-            border-color: rgba(0, 243, 255, 0.3);
-            box-shadow: 0 0 10px rgba(0, 243, 255, 0.1);
-        }
-
-        .service-badge-header .name {
-            color: var(--text-dim);
-            font-weight: normal;
-        }
-
-        .service-badge-header .status {
-            font-weight: bold;
-            color: var(--accent);
-            text-shadow: 0 0 4px var(--accent);
-        }
-
-        .service-badge-header.online {
-            border-color: rgba(0, 255, 157, 0.25);
-            background: rgba(0, 255, 157, 0.02);
-        }
-
-        .service-badge-header.online .status {
-            color: var(--neon-green);
-            text-shadow: 0 0 8px var(--neon-green);
-        }
-
-        .status-badge {
-            background: rgba(0, 255, 157, 0.08);
-            color: var(--neon-green);
-            padding: 4px 12px;
-            border-radius: 2px;
-            font-size: 11px;
-            font-family: 'Share Tech Mono', monospace;
-            border: 1px solid rgba(0, 255, 157, 0.25);
-            box-shadow: 0 0 10px rgba(0, 255, 157, 0.15);
-        }
-
-        .status-badge.offline {
-            color: var(--accent);
-            background: rgba(255, 159, 0, 0.08);
-            border-color: rgba(255, 159, 0, 0.25);
-            box-shadow: 0 0 10px rgba(255, 159, 0, 0.15);
-        }
-
-        /* Speed Circle Dial */
-        .speed-panel {
-            grid-row: 2 / 3;
-            grid-column: 1 / 2;
+        .btn {
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            background: linear-gradient(180deg, rgba(11, 15, 25, 0.85) 0%, rgba(6, 8, 12, 0.95) 100%);
-        }
-
-        .speed-wrapper {
-            position: relative;
-            width: 170px;
-            height: 170px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .speed-circle {
-            width: 170px;
-            height: 170px;
-            border-radius: 50%;
-            border: 2px dashed rgba(0, 243, 255, 0.15);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            box-shadow: inset 0 0 20px rgba(0, 243, 255, 0.05);
-        }
-
-        .speed-circle::before {
-            content: '';
-            position: absolute;
-            width: 86%;
-            height: 86%;
-            border-radius: 50%;
-            border: 1px solid rgba(255, 170, 0, 0.1);
-            border-top: 2px solid var(--neon-blue);
-            border-bottom: 2px solid var(--neon-pink);
-            animation: radar-rotate 12s infinite linear;
-        }
-
-        @keyframes radar-rotate {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-        }
-
-        .speed-content {
-            position: absolute;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .speed-value {
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 38px;
-            font-weight: normal;
-            text-shadow: 0 0 10px var(--neon-blue);
-            line-height: 1;
-        }
-
-        .speed-label {
-            font-size: 10px;
-            color: var(--text-dim);
-            margin-top: 3px;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-        }
-
-        /* Real-Time Graph */
-        .graph-panel {
-            grid-row: 2 / 3;
-            grid-column: 2 / 3;
-            display: flex;
-            flex-direction: column;
-            padding-bottom: 12px !important;
-        }
-
-        .graph-section {
-            flex: 5;
-            display: flex;
-            flex-direction: column;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            padding-bottom: 8px;
-            margin-bottom: 8px;
-            min-height: 140px;
-        }
-
-        .log-section {
-            flex: 4;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            min-height: 110px;
-        }
-
-        .wrapper-converge, .wrapper-diverge, .wrapper-seismic {
-            flex: 1;
-            display: flex;
-            gap: 10px;
-            overflow: hidden;
-            position: relative;
-            background: rgba(0, 0, 0, 0.2);
-            border: 1px solid rgba(255, 255, 255, 0.03);
-            border-radius: 2px;
-            padding: 8px;
-        }
-
-        /* Segmented Graph bar design */
-        .bar {
-            width: 5%;
-            transition: height 0.2s ease;
-            min-height: 1px;
-            opacity: 0.85;
-            background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 1px, transparent 1px);
-            background-size: 100% 3px; /* Creates matrix/segmented grid bars */
-        }
-
-        .graph-half {
-            flex: 1;
-            display: flex;
-            align-items: flex-end;
-            gap: 2px;
-            overflow: hidden;
-            position: relative;
-        }
-
-        /* Style Select */
-        #style-select {
-            background: rgba(11, 15, 25, 0.9);
-            border: 1px solid rgba(0, 243, 255, 0.25);
-            color: var(--neon-blue);
-            font-size: 10px;
-            font-family: 'Share Tech Mono', monospace;
-            padding: 2px 6px;
-            border-radius: 2px;
-            outline: none;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-strong);
+            background: var(--surface-elevated);
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 500;
             cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.15s, border-color 0.15s, opacity 0.15s;
         }
 
-        /* Log Stream */
-        #log-container {
-            background: rgba(4, 6, 10, 0.9);
-            border-radius: 2px;
-            flex: 1;
-            overflow-y: auto;
-            padding: 8px 12px;
-            font-family: 'Share Tech Mono', monospace;
+        .btn:hover:not(:disabled) {
+            background: #202026;
+            border-color: rgba(255, 255, 255, 0.22);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-accent {
+            background: var(--accent-down-soft);
+            border-color: color-mix(in srgb, var(--accent-down) 40%, transparent);
+            color: var(--accent-down);
+        }
+
+        .btn-accent:hover:not(:disabled) {
+            background: color-mix(in srgb, var(--accent-down) 20%, transparent);
+        }
+
+        .btn-danger {
+            color: #fca5a5;
+            border-color: var(--danger-border);
+            background: var(--danger-soft);
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: rgba(239, 68, 68, 0.2);
+        }
+
+        .btn-sm {
+            padding: 4px 8px;
             font-size: 11px;
-            color: #8ae9fd;
-            border: 1px solid rgba(255, 255, 255, 0.05);
         }
 
-        .log-line {
-            margin-bottom: 3px;
-            border-bottom: 1px dashed rgba(255, 255, 255, 0.02);
-            padding-bottom: 1px;
-            word-break: break-all;
+        .btn.confirm-armed {
+            background: var(--danger);
+            border-color: var(--danger);
+            color: #fff;
         }
 
-        /* Active operations panel */
-        .transfers-panel {
-            grid-row: 2 / 4;
-            grid-column: 3 / 4;
-            overflow-y: auto;
-            border-left: 2px solid var(--accent);
+        .conn-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 500;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            white-space: nowrap;
         }
 
-        .transfer-item {
-            margin-bottom: 8px;
-            background: rgba(15, 22, 36, 0.45);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            padding: 8px 12px;
-            border-radius: 2px;
-            border-left: 2px solid var(--neon-blue);
-            transition: all 0.2s ease;
+        .conn-pill .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            background: var(--text-dim);
         }
 
-        .transfer-item:hover {
-            background: rgba(15, 22, 36, 0.7);
-            border-color: var(--neon-blue);
-            transform: translateX(3px);
+        .conn-pill.online {
+            color: #4ade80;
+            background: var(--ok-soft);
+            border-color: var(--ok-border);
         }
 
-        .transfer-name {
-            font-family: 'Inter', sans-serif;
+        .conn-pill.online .dot {
+            background: var(--ok);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .conn-pill.offline {
+            color: #fca5a5;
+            background: var(--danger-soft);
+            border-color: var(--danger-border);
+        }
+
+        .conn-pill.offline .dot {
+            background: var(--danger);
+        }
+
+        .conn-pill.reconnecting {
+            color: #fcd34d;
+            background: var(--warn-soft);
+            border-color: rgba(245, 158, 11, 0.28);
+        }
+
+        .conn-pill.reconnecting .dot {
+            background: var(--warn);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.45; }
+        }
+
+        /* Theme popover inside header */
+        .theme-wrap {
+            position: relative;
+        }
+
+        .theme-popover {
+            display: none;
+            position: absolute;
+            top: calc(100% + 8px);
+            right: 0;
+            width: 210px;
+            background: var(--surface-elevated);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius);
+            padding: 8px;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+            z-index: 40;
+        }
+
+        .theme-popover.open {
+            display: block;
+        }
+
+        .theme-popover-title {
+            font-size: 10.5px;
+            font-weight: 600;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            padding: 4px 8px 6px;
+        }
+
+        .theme-option {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 8px;
+            border: 1px solid transparent;
+            border-radius: var(--radius-sm);
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            text-align: left;
+        }
+
+        .theme-option:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text);
+        }
+
+        .theme-option.active {
+            background: rgba(255, 255, 255, 0.07);
+            border-color: var(--border-strong);
+            color: var(--text);
+        }
+
+        .theme-swatches {
+            display: inline-flex;
+            gap: 3px;
+        }
+
+        .swatch {
+            width: 10px;
+            height: 10px;
+            border-radius: 999px;
+        }
+
+        /* ========== VITALS STRIP ========== */
+        .vitals-grid {
+            display: grid;
+            grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr;
+            gap: 12px;
+        }
+
+        .vital-label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
             font-size: 11px;
             font-weight: 500;
-            margin-bottom: 4px;
+            color: var(--text-dim);
+            margin-bottom: 8px;
+        }
+
+        .vital-kpi {
+            font-size: 21px;
+            font-weight: 600;
+            letter-spacing: -0.025em;
+            line-height: 1.2;
+        }
+
+        .vital-kpi .unit {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-dim);
+            margin-left: 2px;
+        }
+
+        .vital-title-text {
+            font-size: 13.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.35;
+        }
+
+        .vital-sub {
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-top: 3px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
 
-        /* Segmented Progress bar */
+        .net-pair {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .net-divider {
+            width: 1px;
+            height: 32px;
+            background: var(--border);
+            flex-shrink: 0;
+        }
+
         .progress-track {
-            height: 6px;
-            background: rgba(0, 0, 0, 0.3);
-            border-radius: 1px;
+            height: 4px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.07);
+            border-radius: 999px;
             overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            margin-top: 10px;
         }
 
         .progress-fill {
             height: 100%;
             width: 0%;
-            background-image: linear-gradient(90deg, rgba(0, 0, 0, 0.25) 1px, transparent 1px);
-            background-size: 5px 100%;
-            box-shadow: 0 0 8px currentColor;
+            border-radius: 999px;
+            transition: width 0.35s ease, background-color 0.2s ease;
         }
 
-        .transfer-meta {
-            display: flex;
-            justify-content: space-between;
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 10px;
-            color: var(--text-dim);
-            margin-top: 3px;
+        .progress-fill.indeterminate {
+            width: 45% !important;
+            background-image: linear-gradient(
+                90deg,
+                transparent 0%,
+                rgba(255, 255, 255, 0.35) 50%,
+                transparent 100%
+            );
+            background-size: 200% 100%;
+            animation: slide-indet 1.4s linear infinite;
         }
 
-        /* Vitals Cards */
-        .vitals-panel {
-            grid-row: 3 / 4;
-            grid-column: 1 / 3;
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: var(--grid-gap);
-            background: transparent !important;
-            border: none !important;
-            box-shadow: none !important;
-            padding: 0 !important;
+        @keyframes slide-indet {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(260%); }
         }
 
-        .vitals-panel::before, .vitals-panel::after { display: none; }
-
-        .vital-detail-card {
-            background: rgba(11, 15, 25, 0.85);
+        /* Skeleton loading */
+        .skeleton {
+            position: relative;
+            color: transparent !important;
+            background: rgba(255, 255, 255, 0.06);
             border-radius: 4px;
-            padding: 12px 16px;
-            border: 1px solid rgba(0, 243, 255, 0.1);
-            border-top: 3px solid var(--neon-blue);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            min-height: 1em;
+            user-select: none;
+            animation: shimmer 1.6s ease-in-out infinite;
+        }
+
+        @keyframes shimmer {
+            0%, 100% { opacity: 0.55; }
+            50% { opacity: 1; }
+        }
+
+        /* ========== MAIN WORKSPACE ========== */
+        .workspace {
+            display: grid;
+            grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
+            gap: 12px;
+            align-items: start;
+        }
+
+        .left-col {
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-            transition: all 0.2s ease;
+            gap: 12px;
+            min-width: 0;
         }
 
-        .vital-detail-card:hover {
-            transform: translateY(-2px);
-            border-color: var(--neon-blue);
-            box-shadow: 0 6px 20px rgba(0, 243, 255, 0.08);
-        }
-
-        .vital-detail-card h3 {
-            margin: 0 0 6px 0;
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 11px;
-            color: var(--text-dim);
-            letter-spacing: 1.5px;
-            font-weight: 600;
-            text-transform: uppercase;
-        }
-
-        .vital-detail-card .main-val {
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 16px;
-            font-weight: normal;
-            color: #fff;
-            line-height: 1.2;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .vital-detail-card .sub-val {
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 10px;
-            color: var(--text-dim);
-            margin-top: 3px;
-        }
-
-        .vital-bar-track {
-            width: 100%;
-            height: 4px;
-            background: rgba(0, 0, 0, 0.3);
-            border-radius: 1px;
-            overflow: hidden;
-            margin-top: 8px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .vital-bar-fill {
-            height: 100%;
-            width: 0%;
-            background-image: linear-gradient(90deg, rgba(0, 0, 0, 0.25) 1px, transparent 1px);
-            background-size: 4px 100%;
-            box-shadow: 0 0 5px currentColor;
-        }
-
-        /* Tracker Health Cleanup Button */
-        #cleanup-trackers-btn {
-            background: linear-gradient(135deg, rgba(0, 243, 255, 0.15) 0%, rgba(255, 170, 0, 0.15) 100%);
-            border: 1px solid var(--neon-blue);
-            border-radius: 2px;
-            color: #fff;
-            font-family: 'Share Tech Mono', monospace;
-            font-size: 10px;
-            cursor: pointer;
-            padding: 4px 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            transition: all 0.2s ease;
-        }
-
-        #cleanup-trackers-btn:hover {
-            box-shadow: 0 0 15px rgba(0, 243, 255, 0.3);
-            border-color: #fff;
-        }
-
-        /* Color classes for specific vitals */
-        .card-os { border-top-color: var(--neon-blue); }
-        .card-cpu { border-top-color: #f1c40f; }
-        .card-ram { border-top-color: #00ff9d; }
-        .card-disk { border-top-color: var(--neon-pink); }
-
-        /* Custom Scrollbar */
-        ::-webkit-scrollbar { width: 4px; height: 4px; }
-        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.1); }
-        ::-webkit-scrollbar-thumb { background: rgba(0, 243, 255, 0.2); border-radius: 2px; }
-        ::-webkit-scrollbar-thumb:hover { background: var(--neon-blue); }
-
-        /* ========== THEME SWITCHER SYSTEM (STAYS SIMPLIFIED) ========== */
-        .theme-switcher-btn {
-            position: fixed;
-            top: 15px;
-            right: 15px;
-            width: 36px;
-            height: 36px;
-            background: rgba(11, 15, 25, 0.9);
-            border: 1px solid var(--neon-blue);
-            border-radius: 4px;
-            cursor: pointer;
+        .panel-hdr {
             display: flex;
             align-items: center;
-            justify-content: center;
-            font-size: 16px;
-            z-index: 10000;
-            box-shadow: 0 2px 10px rgba(0, 243, 255, 0.2);
-            transition: all 0.2s ease;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
         }
 
-        .theme-switcher-btn:hover {
-            transform: scale(1.05);
-            box-shadow: 0 2px 15px rgba(0, 243, 255, 0.4);
+        .panel-title-wrap {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            flex-wrap: wrap;
         }
 
-        .theme-panel {
-            position: fixed;
-            top: 60px;
-            right: 15px;
-            width: 250px;
-            background: rgba(11, 15, 25, 0.98);
-            border: 1px solid var(--neon-blue);
-            border-radius: 4px;
-            padding: 15px;
-            z-index: 9999;
-            box-shadow: 0 4px 25px rgba(0, 0, 0, 0.8);
-            opacity: 0;
-            transform: translateY(-10px);
-            pointer-events: none;
-            transition: all 0.25s ease;
+        .panel-title {
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
         }
 
-        .theme-panel.active {
-            opacity: 1;
-            transform: translateY(0);
-            pointer-events: all;
-        }
-
-        .theme-panel-header h3 {
-            margin: 0 0 12px 0;
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 12px;
-            letter-spacing: 1.5px;
+        .panel-stats {
+            font-size: 11px;
             color: var(--text-dim);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            padding-bottom: 5px;
-            text-transform: uppercase;
         }
 
-        .theme-option {
+        .panel-stats strong {
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .segmented {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 2px;
+        }
+
+        .seg-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-dim);
+            font-size: 11px;
+            font-weight: 500;
+            padding: 3px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s;
+        }
+
+        .seg-btn:hover {
+            color: var(--text);
+        }
+
+        .seg-btn.active {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text);
+        }
+
+        .chart-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .chart-legend {
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 8px 12px;
-            margin-bottom: 6px;
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-right: 4px;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .legend-swatch {
+            width: 8px;
+            height: 8px;
             border-radius: 2px;
-            cursor: pointer;
-            font-family: 'Rajdhani', sans-serif;
-            font-size: 12px;
-            font-weight: 600;
-            letter-spacing: 1px;
-            text-transform: uppercase;
+        }
+
+        .chart-stage {
             position: relative;
+            height: 196px;
+            width: 100%;
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px;
+            touch-action: none;
         }
 
-        .theme-option:hover {
-            background: rgba(255, 255, 255, 0.05);
-            border-color: var(--neon-blue);
+        #trafficChartSvg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            overflow: visible;
         }
 
-        .theme-option.active {
-            background: rgba(0, 243, 255, 0.08);
-            border-color: var(--neon-blue);
-        }
-
-        .theme-option.active::before {
-            content: '✓';
+        .chart-tooltip {
+            display: none;
             position: absolute;
-            right: 12px;
-            color: var(--neon-blue);
-            font-weight: bold;
+            top: 10px;
+            pointer-events: none;
+            background: rgba(17, 17, 20, 0.96);
+            border: 1px solid var(--border-strong);
+            border-radius: 7px;
+            padding: 6px 9px;
+            font-size: 11px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+            white-space: nowrap;
+            z-index: 5;
         }
 
-        .theme-colors { display: flex; gap: 4px; }
-        .color-badge { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.2); }
+        .chart-tooltip.visible {
+            display: block;
+        }
 
-        .theme-name { flex: 1; color: var(--text-main); }
+        .chart-tooltip-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
 
-        /* Theme-specific color badges */
-        .theme-cyan-pink .color-badge:nth-child(1) { background: #00ffff; }
-        .theme-cyan-pink .color-badge:nth-child(2) { background: #ff00ff; }
-        .theme-purple-magenta .color-badge:nth-child(1) { background: #ff007f; }
-        .theme-purple-magenta .color-badge:nth-child(2) { background: #aa00ff; }
-        .theme-matrix-green .color-badge:nth-child(1) { background: #00ff66; }
-        .theme-matrix-green .color-badge:nth-child(2) { background: #ffff00; }
-        .theme-tron-blue .color-badge:nth-child(1) { background: #00d9ff; }
-        .theme-tron-blue .color-badge:nth-child(2) { background: #ff8800; }
+        /* ========== LOG STREAM ========== */
+        .log-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
 
-        /* Responsive Mobile Styles */
-        @media (max-width: 768px) {
+        .log-divider {
+            width: 1px;
+            height: 16px;
+            background: var(--border);
+            margin: 0 2px;
+        }
+
+        .log-box {
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            height: 240px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .log-line {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11.5px;
+            line-height: 1.5;
+            color: var(--text-muted);
+            white-space: pre-wrap;
+            word-break: break-word;
+            padding: 1px 4px;
+            border-radius: 3px;
+        }
+
+        .log-line.level-error {
+            color: #fca5a5;
+            background: rgba(239, 68, 68, 0.08);
+        }
+
+        .log-line.level-warn {
+            color: #fcd34d;
+        }
+
+        .log-line.level-sync {
+            color: var(--accent-down);
+        }
+
+        .log-line.level-info {
+            color: #a7f3d0;
+        }
+
+        .log-empty {
+            color: var(--text-dim);
+            font-size: 11.5px;
+            font-style: italic;
+            padding: 6px 4px;
+        }
+
+        /* ========== ACTIVE OPERATIONS & TRACKERS ========== */
+        .ops-card {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .ops-group-hdr {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-dim);
+            margin-bottom: 8px;
+        }
+
+        .ops-group-hdr .count-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 600;
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-muted);
+            margin-left: 5px;
+        }
+
+        .task-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-height: 44px;
+        }
+
+        .task-item {
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+
+        .task-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 7px;
+        }
+
+        .task-name {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .task-pct {
+            font-size: 11.5px;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+
+        .task-item .progress-track {
+            margin-top: 0;
+        }
+
+        .task-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-top: 6px;
+        }
+
+        .empty-state {
+            font-size: 12px;
+            color: var(--text-dim);
+            background: var(--surface-inset);
+            border: 1px dashed var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .tracker-footer {
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .tracker-badges {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .tracker-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 11px;
+            font-weight: 500;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+        }
+
+        .tracker-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        /* ========== CLOUD SLIDE-OVER DRAWER ========== */
+        .drawer-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(4px);
+            z-index: 90;
+        }
+
+        .drawer-backdrop.open {
+            display: block;
+        }
+
+        .drawer {
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: min(460px, 100vw);
+            background: var(--surface);
+            border-left: 1px solid var(--border-strong);
+            box-shadow: -24px 0 64px rgba(0, 0, 0, 0.55);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            transform: translateX(100%);
+            transition: transform 0.22s ease;
+        }
+
+        .drawer.open {
+            transform: translateX(0);
+        }
+
+        .drawer-hdr {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .drawer-hdr h2 {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+        }
+
+        .drawer-tabs {
+            display: flex;
+            gap: 4px;
+            padding: 10px 18px 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .drawer-tab {
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--text-dim);
+            font-size: 12px;
+            font-weight: 500;
+            padding: 8px 10px;
+            cursor: pointer;
+            margin-bottom: -1px;
+            transition: color 0.15s, border-color 0.15s;
+        }
+
+        .drawer-tab:hover {
+            color: var(--text);
+        }
+
+        .drawer-tab.active {
+            color: var(--text);
+            border-bottom-color: var(--accent-down);
+        }
+
+        .drawer-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 18px;
+        }
+
+        .tab-pane {
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .tab-pane.active {
+            display: flex;
+        }
+
+        .dest-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 11px 12px;
+        }
+
+        .dest-row.enabled {
+            border-color: var(--ok-border);
+        }
+
+        .dest-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .dest-name {
+            font-size: 12.5px;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .dest-path {
+            font-size: 11px;
+            color: var(--text-dim);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .dest-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .field label {
+            font-size: 11.5px;
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+
+        .input, .select, .textarea {
+            width: 100%;
+            background: var(--surface-inset);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-sm);
+            padding: 8px 10px;
+            font-size: 12.5px;
+            color: var(--text);
+        }
+
+        .textarea {
+            min-height: 280px;
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11.5px;
+            line-height: 1.5;
+            resize: vertical;
+        }
+
+        .field-error {
+            font-size: 11.5px;
+            color: #fca5a5;
+            min-height: 16px;
+        }
+
+        .status-note {
+            font-size: 11.5px;
+            color: var(--text-muted);
+        }
+
+        .status-note.ok { color: #4ade80; }
+        .status-note.err { color: #fca5a5; }
+
+        /* ========== TOAST STACK ========== */
+        .toast-stack {
+            position: fixed;
+            right: 18px;
+            bottom: 18px;
+            z-index: 140;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: min(360px, calc(100vw - 36px));
+            pointer-events: none;
+        }
+
+        .toast {
+            pointer-events: auto;
+            background: var(--surface-elevated);
+            border: 1px solid var(--border-strong);
+            border-left: 3px solid var(--accent-down);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 12px;
+            color: var(--text);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        .toast.success { border-left-color: var(--ok); }
+        .toast.error { border-left-color: var(--danger); }
+
+        /* ========== SCROLLBAR ========== */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
+
+        /* ========== RESPONSIVE ========== */
+        @media (max-width: 1080px) {
+            .vitals-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .vitals-grid > .card:first-child {
+                grid-column: span 2;
+            }
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 560px) {
             body {
-                padding: 8px;
-                overflow-y: auto !important;
-                height: auto !important;
+                padding: 10px 10px 24px;
             }
-
-            .dashboard-grid {
-                display: flex;
-                flex-direction: column;
-                height: auto;
-                gap: 12px;
+            .vitals-grid {
+                grid-template-columns: 1fr;
             }
-
-            .panel, .header, .speed-panel, .graph-panel, .transfers-panel, .vitals-panel {
-                grid-row: auto !important;
-                grid-column: auto !important;
+            .vitals-grid > .card:first-child {
+                grid-column: span 1;
             }
-
-            .header {
-                padding: 12px;
-                flex-direction: column;
-                gap: 12px;
-                align-items: flex-start;
+            .chart-stage {
+                height: 170px;
             }
-
-            .header-badges {
-                flex-wrap: wrap;
-                width: 100%;
-                gap: 8px;
+            .tracker-actions {
+                grid-template-columns: 1fr;
             }
+        }
 
-            .service-badge-header {
-                flex: 1 1 calc(50% - 8px);
-                justify-content: center;
-                padding: 8px 6px;
-            }
-
-            .status-badge {
-                width: 100%;
-                text-align: center;
-            }
-
-            .speed-panel { padding: 15px 0; }
-            .speed-circle { width: 130px; height: 130px; }
-            .speed-value { font-size: 30px; }
-
-            .graph-panel { min-height: 320px; }
-            .transfers-panel { min-height: 180px; max-height: 280px; border-left: none; border-top: 2px solid var(--accent); }
-
-            .vitals-panel {
-                display: grid !important;
-                grid-template-columns: 1fr 1fr !important;
-                gap: 8px;
-            }
-
-            .theme-switcher-btn {
-                top: 8px;
-                right: 8px;
-                width: 32px;
-                height: 32px;
-                font-size: 14px;
-            }
-
-            .theme-panel {
-                top: 50px;
-                right: 8px;
-                width: calc(100% - 16px);
-                max-width: 300px;
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
             }
         }
     </style>
 </head>
-
 <body>
-    <div class="dashboard-grid">
-        <div class="panel header">
-            <div class="logo">NEXLY <span style="color:var(--neon-blue)">LIVE</span></div>
-
-            <div class="header-badges">
-                <a href="/" target="_blank" class="service-badge-header" id="svc-aria2">
-                    <span class="icon">⬇</span>
-                    <span class="name">ARIA2:</span>
-                    <span class="status">OFFLINE</span>
-                </a>
-                <a href="/rclone/" target="_blank" class="service-badge-header" id="svc-rclone">
-                    <span class="icon">☁</span>
-                    <span class="name">RCLONE:</span>
-                    <span class="status">OFFLINE</span>
-                </a>
-                <a href="/download/" target="_blank" class="service-badge-header" id="svc-files">
-                    <span class="icon">📂</span>
-                    <span class="name">FILEBROWSER:</span>
-                    <span class="status">OFFLINE</span>
-                </a>
-                <a href="/portainer/" target="_blank" class="service-badge-header" id="svc-portainer">
-                    <span class="icon">🐳</span>
-                    <span class="name">PORTAINER:</span>
-                    <span class="status">OFFLINE</span>
-                </a>
+    <main class="app">
+        <!-- HEADER -->
+        <header class="card header">
+            <div class="brand">
+                <div class="brand-mark" aria-hidden="true">N</div>
+                <span>Nexly Live</span>
+                <span class="brand-path mono">/live</span>
             </div>
 
-            <div style="display:flex; gap:8px; align-items:center;">
-                <button id="cloudMgrBtn" style="background:rgba(0,243,255,0.1); border:1px solid var(--neon-blue); border-radius:4px; color:var(--neon-blue); font-size:12px; cursor:pointer; padding:6px 12px; font-family:'Share Tech Mono',monospace; letter-spacing:1px;" onmouseover="this.style.boxShadow='0 0 12px rgba(0,243,255,0.3)'" onmouseout="this.style.boxShadow='none'">☁️ CLOUD</button>
-                <div class="status-badge" id="conn-status">● CONNECTING...</div>
-            </div>
-        </div>
+            <nav class="service-group" aria-label="Services">
+                <a href="/" target="_blank" rel="noopener" class="service-pill" id="svc-aria2">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="name">Aria2</span>
+                </a>
+                <a href="/rclone/" target="_blank" rel="noopener" class="service-pill" id="svc-rclone">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="name">Rclone</span>
+                </a>
+                <a href="/download/" target="_blank" rel="noopener" class="service-pill" id="svc-files">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="name">FileBrowser</span>
+                </a>
+                <a href="/portainer/" target="_blank" rel="noopener" class="service-pill" id="svc-portainer">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="name">Portainer</span>
+                </a>
+            </nav>
 
-        <!-- Cloud Storage Management Panel -->
-        <div id="cloudPanel" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; z-index:100000; background:rgba(0,0,0,0.8); backdrop-filter:blur(4px);">
-            <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:90%; max-width:600px; max-height:80vh; overflow-y:auto; background:var(--bg-panel); border:1px solid var(--neon-blue); border-radius:8px; padding:24px; box-shadow:0 0 40px rgba(0,243,255,0.15);">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:12px;">
-                    <div style="display:flex; align-items:center; gap:12px;">
-                        <h2 style="margin:0; border:none; padding:0;">☁️ Cloud Storage Destinations</h2>
-                        <button id="toggleRcloneConfBtn" style="background:rgba(0,243,255,0.1); border:1px solid var(--neon-blue); color:var(--neon-blue); padding:4px 10px; border-radius:4px; cursor:pointer; font-family:'Share Tech Mono',monospace; font-size:11px; letter-spacing:1px;">⚙️ EDIT RCLONE CONF</button>
+            <div class="header-actions">
+                <button type="button" class="btn" id="cloudMgrBtn">Cloud</button>
+
+                <div class="theme-wrap">
+                    <button type="button" class="btn" id="themeSwitcherBtn" aria-haspopup="true" aria-expanded="false" aria-controls="themePanel">Theme</button>
+                    <div class="theme-popover" id="themePanel" role="menu">
+                        <div class="theme-popover-title">Accent Theme</div>
+                        <button type="button" class="theme-option" data-theme="cyan-pink" role="menuitem">
+                            <span>Obsidian Sky</span>
+                            <span class="theme-swatches"><span class="swatch" style="background:#38bdf8"></span><span class="swatch" style="background:#f59e0b"></span></span>
+                        </button>
+                        <button type="button" class="theme-option" data-theme="purple-magenta" role="menuitem">
+                            <span>Violet Rose</span>
+                            <span class="theme-swatches"><span class="swatch" style="background:#a78bfa"></span><span class="swatch" style="background:#fb7185"></span></span>
+                        </button>
+                        <button type="button" class="theme-option" data-theme="matrix-green" role="menuitem">
+                            <span>Emerald Cyan</span>
+                            <span class="theme-swatches"><span class="swatch" style="background:#34d399"></span><span class="swatch" style="background:#22d3ee"></span></span>
+                        </button>
+                        <button type="button" class="theme-option" data-theme="tron-blue" role="menuitem">
+                            <span>Indigo Sky</span>
+                            <span class="theme-swatches"><span class="swatch" style="background:#818cf8"></span><span class="swatch" style="background:#38bdf8"></span></span>
+                        </button>
                     </div>
-                    <button id="cloudCloseBtn" style="background:none; border:1px solid rgba(255,255,255,0.2); color:var(--text-main); font-size:18px; cursor:pointer; padding:4px 10px; border-radius:4px;">✕</button>
                 </div>
 
-                <div id="cloudDestList" style="margin-bottom:20px;"></div>
+                <div class="conn-pill" id="conn-status" role="status" aria-live="polite">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span class="conn-text">Connecting…</span>
+                </div>
+            </div>
+        </header>
 
-                <div style="border:1px dashed rgba(0,243,255,0.3); border-radius:6px; padding:16px; background:rgba(0,243,255,0.02);">
-                    <h3 style="margin:0 0 12px 0; font-family:'Rajdhani',sans-serif; font-size:12px; color:var(--neon-blue); letter-spacing:1.5px; text-transform:uppercase;">Add New Destination</h3>
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
-                        <div>
-                            <label style="font-size:10px; color:var(--text-dim); letter-spacing:1px; text-transform:uppercase;">Name</label>
-                            <input id="cloudNewName" placeholder="My Google Drive" style="width:100%; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); color:var(--text-main); padding:8px; border-radius:4px; font-family:'Share Tech Mono',monospace; font-size:12px; box-sizing:border-box;">
+        <!-- VITALS STRIP -->
+        <section class="vitals-grid" aria-label="System vitals">
+            <div class="card">
+                <div class="vital-label">
+                    <span>Network Load</span>
+                    <span class="mono" style="color:var(--accent-down);">RX / TX</span>
+                </div>
+                <div class="net-pair">
+                    <div>
+                        <div class="vital-kpi tnums" style="color:var(--accent-down);">
+                            <span id="down-speed">0.0</span><span class="unit">MB/s</span>
                         </div>
-                        <div>
-                            <label style="font-size:10px; color:var(--text-dim); letter-spacing:1px; text-transform:uppercase;">Rclone Remote</label>
-                            <select id="cloudNewRemote" style="width:100%; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); color:var(--text-main); padding:8px; border-radius:4px; font-family:'Share Tech Mono',monospace; font-size:12px;"></select>
+                        <div class="vital-sub">Download</div>
+                    </div>
+                    <div class="net-divider" aria-hidden="true"></div>
+                    <div>
+                        <div class="vital-kpi tnums" style="color:var(--accent-up);">
+                            <span id="up-speed">0.0</span><span class="unit">MB/s</span>
+                        </div>
+                        <div class="vital-sub">Upload</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="vital-label">
+                    <span>Host</span>
+                    <span class="mono">System</span>
+                </div>
+                <div class="vital-title-text skeleton" id="os-name">Loading OS</div>
+                <div class="vital-sub mono skeleton" id="os-hostname">Loading host</div>
+                <div class="progress-track">
+                    <div class="progress-fill" style="width:100%; background:#3f3f46;"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="vital-label">
+                    <span>CPU</span>
+                    <span class="mono"><span id="cpu-cores">—</span> cores</span>
+                </div>
+                <div class="vital-kpi tnums" id="cpu-load-text">—</div>
+                <div class="vital-sub skeleton" id="cpu-model">Loading processor</div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="cpu-bar" style="background:var(--accent-down);"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="vital-label">
+                    <span>Memory</span>
+                    <span class="mono tnums skeleton" id="ram-text">0 / 0 GB</span>
+                </div>
+                <div class="vital-kpi tnums" id="ram-percent">—</div>
+                <div class="vital-sub">System RAM</div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="ram-bar" style="background:var(--ok);"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="vital-label">
+                    <span>Disk</span>
+                    <span class="mono tnums" id="disk-total">Total: —</span>
+                </div>
+                <div class="vital-kpi tnums skeleton" id="disk-text">— free</div>
+                <div class="vital-sub" id="disk-used-label">Primary storage</div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="disk-bar" style="background:var(--accent-up);"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- MAIN WORKSPACE -->
+        <section class="workspace">
+            <div class="left-col">
+                <!-- TRAFFIC CHART -->
+                <div class="card">
+                    <div class="panel-hdr">
+                        <div class="panel-title-wrap">
+                            <h2 class="panel-title">Real-Time Traffic</h2>
+                            <span class="panel-stats mono tnums">
+                                Peak <strong id="trafficPeak">0.0 MB/s</strong> · Avg <strong id="trafficAvg">0.0 MB/s</strong>
+                            </span>
+                        </div>
+                        <div class="chart-controls">
+                            <div class="chart-legend" aria-hidden="true">
+                                <span class="legend-item"><span class="legend-swatch" style="background:var(--accent-down)"></span>Down</span>
+                                <span class="legend-item"><span class="legend-swatch" style="background:var(--accent-up)"></span>Up</span>
+                            </div>
+                            <div class="segmented" role="group" aria-label="Chart mode">
+                                <button type="button" class="seg-btn active" data-chart-mode="area">Area</button>
+                                <button type="button" class="seg-btn" data-chart-mode="bars">Bars</button>
+                            </div>
+                            <div class="segmented" role="group" aria-label="Time window">
+                                <button type="button" class="seg-btn active" data-chart-window="30">60s</button>
+                                <button type="button" class="seg-btn" data-chart-window="60">120s</button>
+                            </div>
                         </div>
                     </div>
-                    <div style="margin-bottom:10px;">
-                        <label style="font-size:10px; color:var(--text-dim); letter-spacing:1px; text-transform:uppercase;">Remote Path (folder)</label>
-                        <input id="cloudNewPath" placeholder="Aria2Downloads" style="width:100%; background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.1); color:var(--text-main); padding:8px; border-radius:4px; font-family:'Share Tech Mono',monospace; font-size:12px; box-sizing:border-box;">
+                    <div class="chart-stage" id="chartStage">
+                        <svg id="trafficChartSvg" viewBox="0 0 640 176" preserveAspectRatio="none" role="img" aria-label="Real-time download and upload traffic chart"></svg>
+                        <div class="chart-tooltip mono tnums" id="trafficTooltip" role="tooltip"></div>
                     </div>
-                    <button id="cloudAddBtn" style="background:linear-gradient(135deg,rgba(0,243,255,0.2),rgba(0,255,157,0.2)); border:1px solid var(--neon-green); color:#fff; padding:8px 20px; border-radius:4px; cursor:pointer; font-family:'Share Tech Mono',monospace; font-size:11px; letter-spacing:1px; text-transform:uppercase;">+ Add Destination</button>
                 </div>
 
-                <div id="rcloneConfSection" style="display:none; margin-top:16px; border:1px solid rgba(0,243,255,0.3); border-radius:6px; padding:16px; background:rgba(0,0,0,0.4);">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <h3 style="margin:0; font-family:'Rajdhani',sans-serif; font-size:12px; color:var(--neon-blue); letter-spacing:1.5px; text-transform:uppercase;">⚙️ Raw Rclone Config (rclone.conf)</h3>
-                        <span id="rcloneConfStatus" style="font-size:11px; color:var(--neon-green);"></span>
+                <!-- LOG STREAM -->
+                <div class="card">
+                    <div class="panel-hdr">
+                        <h2 class="panel-title">Upload Log Stream</h2>
+                        <div class="log-toolbar">
+                            <div class="segmented" role="group" aria-label="Log level filter">
+                                <button type="button" class="seg-btn active" data-log-filter="all">All</button>
+                                <button type="button" class="seg-btn" data-log-filter="info">Info</button>
+                                <button type="button" class="seg-btn" data-log-filter="warn">Warn</button>
+                                <button type="button" class="seg-btn" data-log-filter="error">Error</button>
+                            </div>
+                            <span class="log-divider" aria-hidden="true"></span>
+                            <button type="button" class="btn btn-sm" id="logPauseBtn" aria-pressed="false">Pause</button>
+                            <button type="button" class="btn btn-sm" id="logCopyBtn">Copy</button>
+                            <button type="button" class="btn btn-sm btn-danger" id="clear-logs-btn">Clear</button>
+                        </div>
                     </div>
-                    <p style="font-size:11px; color:var(--text-dim); margin:0 0 10px 0;">Paste or edit your rclone remote config below (e.g. <code>[gdrive]</code>, <code>[onedrive]</code>, <code>[s3]</code>):</p>
-                    <textarea id="rcloneConfText" rows="8" placeholder="[gdrive]
-type = drive
-token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; background:rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.1); color:var(--neon-green); font-family:'Share Tech Mono',monospace; font-size:11px; padding:10px; border-radius:4px; box-sizing:border-box; resize:vertical;"></textarea>
-                    <div style="display:flex; gap:10px; margin-top:10px;">
-                        <button id="saveRcloneConfBtn" style="background:var(--neon-blue); border:none; color:#000; font-weight:bold; padding:8px 16px; border-radius:4px; cursor:pointer; font-family:'Share Tech Mono',monospace; font-size:11px; letter-spacing:1px; text-transform:uppercase;">💾 SAVE RCLONE CONFIG</button>
+                    <div class="log-box" id="log-container" role="log" aria-live="off">
+                        <div class="log-empty">Waiting for logs…</div>
                     </div>
+                </div>
+            </div>
+
+            <!-- ACTIVE OPERATIONS & TRACKERS -->
+            <aside class="card ops-card">
+                <div class="panel-hdr" style="margin-bottom:0;">
+                    <h2 class="panel-title">Active Operations</h2>
+                    <span class="mono tnums" style="font-size:11px; color:var(--text-dim);" id="total-ops-count">0 active</span>
+                </div>
+
+                <div>
+                    <div class="ops-group-hdr">
+                        <span>Downloads · Aria2<span class="count-badge tnums" id="down-count">0</span></span>
+                        <span class="mono tnums" style="color:var(--accent-down);" id="down-list-speed">0.0 MB/s</span>
+                    </div>
+                    <div class="task-list" id="download-list">
+                        <div class="empty-state">No active downloads</div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="ops-group-hdr">
+                        <span>Uploads · Rclone<span class="count-badge tnums" id="up-count">0</span></span>
+                        <span class="mono tnums" style="color:var(--accent-up);" id="up-list-speed">0.0 MB/s</span>
+                    </div>
+                    <div class="task-list" id="upload-list">
+                        <div class="empty-state">No active uploads</div>
+                    </div>
+                </div>
+
+                <div class="tracker-footer">
+                    <div class="ops-group-hdr" style="margin-bottom:0;">
+                        <span style="color:var(--text); font-weight:600; font-size:12px;">Tracker Health</span>
+                    </div>
+                    <div class="tracker-badges">
+                        <span class="tracker-pill mono tnums" id="tracker-active">0 Loaded</span>
+                        <span class="tracker-pill mono tnums" id="tracker-dead" style="color:#4ade80;">— Stable API</span>
+                    </div>
+                    <div class="tracker-actions">
+                        <button type="button" class="btn btn-accent" id="enhance-trackers-btn">Enhance All</button>
+                        <button type="button" class="btn" id="cleanup-trackers-btn">Cleanup Dead</button>
+                    </div>
+                </div>
+            </aside>
+        </section>
+    </main>
+
+    <!-- CLOUD SLIDE-OVER DRAWER -->
+    <div class="drawer-backdrop" id="cloudBackdrop"></div>
+    <aside class="drawer" id="cloudDrawer" aria-label="Cloud storage manager" aria-hidden="true">
+        <div class="drawer-hdr">
+            <h2>Cloud Storage</h2>
+            <button type="button" class="btn btn-sm" id="cloudCloseBtn" aria-label="Close cloud drawer">Close</button>
+        </div>
+        <div class="drawer-tabs" role="tablist">
+            <button type="button" class="drawer-tab active" role="tab" aria-selected="true" data-cloud-tab="destinations">Destinations</button>
+            <button type="button" class="drawer-tab" role="tab" aria-selected="false" data-cloud-tab="add">Add</button>
+            <button type="button" class="drawer-tab" role="tab" aria-selected="false" data-cloud-tab="config">rclone.conf</button>
+        </div>
+        <div class="drawer-body">
+            <div class="tab-pane active" id="cloudTabDestinations" role="tabpanel">
+                <div id="cloudDestList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+
+            <div class="tab-pane" id="cloudTabAdd" role="tabpanel">
+                <div class="field">
+                    <label for="cloudNewName">Display name</label>
+                    <input type="text" class="input" id="cloudNewName" placeholder="e.g. Google Drive Backup" autocomplete="off" />
+                </div>
+                <div class="field">
+                    <label for="cloudNewRemote">Rclone remote</label>
+                    <select class="select" id="cloudNewRemote"></select>
+                </div>
+                <div class="field">
+                    <label for="cloudNewPath">Folder path (optional)</label>
+                    <input type="text" class="input mono" id="cloudNewPath" placeholder="e.g. backups/aria2" autocomplete="off" />
+                </div>
+                <div class="field-error" id="cloudAddError" role="alert"></div>
+                <button type="button" class="btn btn-accent" id="cloudAddBtn">Add Destination</button>
+            </div>
+
+            <div class="tab-pane" id="cloudTabConfig" role="tabpanel">
+                <p class="status-note">Saving creates a backup (<code class="mono">rclone.conf.bak</code>) and refreshes detected remotes.</p>
+                <textarea class="textarea" id="rcloneConfText" spellcheck="false" aria-label="Raw rclone.conf editor"></textarea>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                    <span class="status-note" id="rcloneConfStatus" role="status"></span>
+                    <button type="button" class="btn btn-accent" id="saveRcloneConfBtn">Save Config</button>
                 </div>
             </div>
         </div>
+    </aside>
 
-        <div class="panel speed-panel">
-            <h2>Network Load</h2>
-            <div class="speed-wrapper">
-                <div class="speed-circle" id="speed-ring"></div>
-                <div class="speed-content">
-                    <span class="speed-value" style="color: var(--neon-blue)" id="down-speed">0.0</span>
-                    <span class="speed-label">MB/s DOWN</span>
-                    <span class="speed-value" style="color: var(--neon-pink); font-size: 24px; margin-top: 10px;"
-                        id="up-speed">0.0</span>
-                    <span class="speed-label">MB/s UP</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="panel vitals-panel">
-            <div class="vital-detail-card card-os">
-                <h3>OPERATING SYSTEM</h3>
-                <div class="main-val" id="os-name"
-                    style="color:var(--neon-blue); text-shadow:0 0 5px rgba(0,243,255,0.5); font-weight:bold; font-size:12px; letter-spacing:1px; text-transform:uppercase;">
-                    Ubuntu 24.04.3 LTS</div>
-                <div class="sub-val" id="os-hostname"
-                    style="color:var(--neon-pink); font-weight:800; letter-spacing:2px; margin-top:5px; text-shadow:0 0 10px rgba(188,19,254,0.6); font-size:12px;">
-                    Oracle Cloud Server</div>
-            </div>
-            <div class="vital-detail-card card-cpu">
-                <h3>CPU: <span id="cpu-cores">2</span> CORES</h3>
-                <div class="main-val" id="cpu-model"
-                    style="color:var(--neon-blue); text-shadow:0 0 15px rgba(0,243,255,0.8), 0 0 25px rgba(0,243,255,0.4); font-weight:900; font-size:13px; letter-spacing:0.5px; text-transform:uppercase;">
-                    AMD EPYC 7551 32-Core Processor</div>
-                <div class="sub-val" id="cpu-load-text">0% Load</div>
-                <div class="vital-bar-track">
-                    <div class="vital-bar-fill" id="cpu-bar" style="background:#f1c40f;"></div>
-                </div>
-            </div>
-            <div class="vital-detail-card card-ram">
-                <h3>RAM USAGE</h3>
-                <div class="main-val" id="ram-text"
-                    style="color:var(--neon-green); text-shadow:0 0 10px rgba(0,255,157,0.5); font-weight:bold; font-size:16px;">
-                    0G / 0G</div>
-                <div class="sub-val" id="ram-percent">0% Used</div>
-                <div class="vital-bar-track">
-                    <div class="vital-bar-fill" id="ram-bar" style="background:var(--neon-green);"></div>
-                </div>
-            </div>
-            <div class="vital-detail-card card-disk">
-                <h3>DISK: SYSTEM</h3>
-                <div class="main-val" id="disk-text"
-                    style="color:var(--neon-pink); text-shadow:0 0 10px rgba(188,19,254,0.5); font-weight:bold; font-size:16px;">
-                    0G Free</div>
-                <div class="sub-val" id="disk-total">Total: 0G</div>
-                <div class="vital-bar-track">
-                    <div class="vital-bar-fill" id="disk-bar" style="background:var(--neon-pink);"></div>
-                </div>
-            </div>
-        </div>
-
-        <div class="panel graph-panel">
-            <div class="graph-section">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <h2>Real-Time Traffic</h2>
-
-                    <!-- Style Switcher -->
-                    <select id="style-select" onchange="changeStyle(this.value)">
-                        <option value="converge">Mode: Converge (Stage)</option>
-                        <option value="diverge">Mode: Diverge (Center)</option>
-                        <option value="seismic">Mode: Seismic (Mirror)</option>
-                    </select>
-
-                    <div style="display:none"> <!-- Hidden legend if select exists -->
-                        <span style="color:var(--neon-pink); font-size:10px;">◀ UPLOAD</span>
-                        <span style="color:var(--text-dim); margin:0 5px;">|</span>
-                        <span style="color:var(--neon-blue); font-size:10px;">DOWNLOAD ▶</span>
-                    </div>
-                </div>
-
-                <div class="wrapper-converge converge" id="graph-wrapper">
-                    <!-- Upload (Left) -->
-                    <div class="graph-half graph-left" id="graph-upload"></div>
-                    <!-- Download (Right) -->
-                    <div class="graph-half graph-right" id="graph-download"></div>
-                </div>
-            </div>
-
-            <div class="log-section">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-                    <h2>Upload Log Stream</h2>
-                    <div style="display:flex; gap:8px; align-items:center;">
-                        <button id="clear-logs-btn" style="
-                            padding: 2px 8px;
-                            background: rgba(255,0,85,0.12);
-                            border: 1px solid rgba(255,0,85,0.35);
-                            border-radius: 4px;
-                            color: #ff0055;
-                            font-size: 10px;
-                            font-family: 'Share Tech Mono', monospace;
-                            cursor: pointer;
-                            transition: all 0.2s;
-                        " onmouseover="this.style.background='rgba(255,0,85,0.25)';this.style.boxShadow='0 0 8px rgba(255,0,85,0.4)'"
-                           onmouseout="this.style.background='rgba(255,0,85,0.12)';this.style.boxShadow='none'"
-                           title="Permanently delete all upload logs">🗑️ CLEAR</button>
-                        <span style="font-size:10px; color:var(--text-dim);">TAILING...</span>
-                    </div>
-                </div>
-                <div id="log-container">
-                    <div class="log-line" style="color: var(--text-dim)">Waiting for logs...</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="panel transfers-panel">
-            <h2 style="margin-bottom:20px;">Active Operations</h2>
-
-            <!-- Downloads Section -->
-            <div style="margin-bottom: 20px;">
-                <div
-                    style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px solid rgba(0,243,255,0.2); padding-bottom:5px;">
-                    <span
-                        style="font-size:12px; font-weight:bold; color:var(--neon-blue); letter-spacing:1px;">DOWNLOADS</span>
-                    <span class="status-badge"
-                        style="background:rgba(0,243,255,0.1); color:var(--neon-blue); border-color:var(--neon-blue); padding:2px 8px; font-size:10px;"
-                        id="down-count">0</span>
-                </div>
-                <div id="download-list" style="min-height:50px;"></div>
-            </div>
-
-            <!-- Uploads Section -->
-            <div>
-                <div
-                    style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px solid rgba(188,19,254,0.2); padding-bottom:5px;">
-                    <span
-                        style="font-size:12px; font-weight:bold; color:var(--neon-pink); letter-spacing:1px;">UPLOADS</span>
-                    <span class="status-badge"
-                        style="background:rgba(188,19,254,0.1); color:var(--neon-pink); border-color:var(--neon-pink); padding:2px 8px; font-size:10px;"
-                        id="up-count">0</span>
-                </div>
-                <div id="upload-list" style="min-height:50px;"></div>
-            </div>
-
-            <div style="margin-top:auto; padding-top:20px; border-top:1px solid rgba(255,255,255,0.05);">
-                <h2>Tracker Health</h2>
-                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                    <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                        <span style="font-size:12px; color:var(--neon-green)" id="tracker-active">● 0 Active</span>
-                        <span style="font-size:12px; color:var(--neon-pink)" id="tracker-dead">● 0 Dead</span>
-                    </div>
-                    <button id="cleanup-trackers-btn" style="
-                        padding: 6px 12px;
-                        background: linear-gradient(135deg, var(--neon-blue), var(--neon-pink));
-                        border: 1px solid var(--neon-blue);
-                        border-radius: 6px;
-                        color: white;
-                        font-size: 11px;
-                        font-weight: bold;
-                        cursor: pointer;
-                        transition: all 0.3s ease;
-                        text-transform: uppercase;
-                        letter-spacing: 0.5px;
-                    " onmouseover="this.style.boxShadow='0 0 15px rgba(0,243,255,0.6)'"
-                        onmouseout="this.style.boxShadow='none'">
-                        🧹 Clean Dead Trackers
-                    </button>
-                </div>
-            </div>
-        </div>
-
-    </div>
+    <!-- TOAST STACK -->
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
-        const socket = io();
-        const elConn = document.getElementById('conn-status');
-        const elDown = document.getElementById('down-speed');
-        const elUp = document.getElementById('up-speed');
-        const elRing = document.getElementById('speed-ring');
+        /* ========== PURE HELPERS ========== */
+        const VALID_THEMES = ['cyan-pink', 'purple-magenta', 'matrix-green', 'tron-blue'];
+        const ANSI_RE = /(?:\x1b|\\e)\[[0-9;]*[a-zA-Z]/g;
+        const MAX_TRAFFIC_SAMPLES = 60; // 120s at 2s polling
+        const MAX_LOG_LINES = 200;
 
-        const elWrapper = document.getElementById('graph-wrapper');
-        const elGraphUp = document.getElementById('graph-upload');
-        const elGraphDown = document.getElementById('graph-download');
-
-        const elList = document.getElementById('transfer-list');
-        const elCount = document.getElementById('job-count');
-        const elLogs = document.getElementById('log-container');
-
-        const elOs = document.getElementById('os-name');
-        const elCpuModel = document.getElementById('cpu-model');
-        const elCpuText = document.getElementById('cpu-load-text');
-        const elCpuBar = document.getElementById('cpu-bar');
-        const elRamText = document.getElementById('ram-text');
-        const elRamPercent = document.getElementById('ram-percent');
-        const elRamBar = document.getElementById('ram-bar');
-        const elDiskText = document.getElementById('disk-text');
-        const elDiskTotal = document.getElementById('disk-total');
-        const elDiskBar = document.getElementById('disk-bar');
-
-        const historyDown = new Array(20).fill(0);
-        const historyUp = new Array(20).fill(0);
-
-        let currentStyle = 'converge';
-
-        function changeStyle(style) {
-            currentStyle = style;
-            // Update wrapper class
-            elWrapper.className = `wrapper-${style} ${style}`;
-        }
-
-        // Helpers
         function escapeHtml(value) {
-            return String(value ?? '').replace(/[&<>"']/g, ch => ({
+            return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
                 '&': '&amp;',
                 '<': '&lt;',
                 '>': '&gt;',
@@ -1077,528 +1403,1007 @@ token = {&quot;access_token&quot;:&quot;...&quot;}" style="width:100%; backgroun
                 "'": '&#39;'
             }[ch]));
         }
-        function formatBytes(bytes) {
-            if (!bytes) return '0 B';
+
+        function formatSpeed(bps) {
+            const num = Number(bps);
+            if (!isFinite(num) || num <= 0) return '0.0';
+            return (num / 1024 / 1024).toFixed(1);
+        }
+
+        function formatByteSpeed(bytes) {
+            const num = Number(bytes);
+            if (!isFinite(num) || num <= 0) return '0 B';
             const k = 1024;
             const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-            const i = Math.floor(Math.log(bytes) / Math.log(k));
-            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-        }
-        function formatSpeed(bps) { return (bps / 1024 / 1024).toFixed(1); }
-
-        socket.on('connect', () => { elConn.textContent = '● SYSTEM ONLINE'; elConn.style.color = '#00ff9d'; elConn.classList.remove('offline'); });
-        socket.on('disconnect', () => { elConn.textContent = '● DISCONNECTED'; elConn.classList.add('offline'); });
-
-        function renderLogLine(line) {
-            const cleanLine = (typeof line === 'string' ? line : '').replace(/(?:\x1b|\\e)\[[0-9;]*[a-zA-Z]/g, '').trim();
-            if (!cleanLine) return;
-
-            const placeholder = elLogs.querySelector('.log-line');
-            if (placeholder && placeholder.textContent.includes('Waiting for logs...')) {
-                elLogs.innerHTML = '';
-            }
-
-            const div = document.createElement('div');
-            div.className = 'log-line';
-            if (cleanLine.includes('ERROR') || cleanLine.includes('Failed')) div.style.color = '#ff0055';
-            else if (cleanLine.includes('INFO') || cleanLine.includes('Success')) div.style.color = '#00ff9d';
-            else if (cleanLine.includes('WARN')) div.style.color = '#f1c40f';
-            else if (cleanLine.includes('Uploading')) div.style.color = '#00f3ff';
-            div.textContent = `> ${cleanLine}`;
-            elLogs.appendChild(div);
-            elLogs.scrollTop = elLogs.scrollHeight;
-            while (elLogs.childElementCount > 50) elLogs.removeChild(elLogs.firstChild);
+            const idx = Math.min(Math.floor(Math.log(num) / Math.log(k)), sizes.length - 1);
+            return `${parseFloat((num / Math.pow(k, idx)).toFixed(1))} ${sizes[idx]}`;
         }
 
-        // Load logs on initial page load only if socket hasn't populated them yet
-        let logsInitialized = false;
-        socket.on('logs:init', (lines) => {
-            if (Array.isArray(lines) && lines.length > 0) {
-                logsInitialized = true;
-                elLogs.innerHTML = '';
-                lines.forEach(renderLogLine);
+        function classifyLogLevel(line) {
+            const text = String(line || '');
+            if (/\b(ERROR|FATAL)\b|Failed/i.test(text)) return 'error';
+            if (/\bWARN\b/i.test(text)) return 'warn';
+            if (/Uploading|rclone transfer|\bSYNC\b/i.test(text)) return 'sync';
+            return 'info';
+        }
+
+        function computeTrafficSeries(downArr, upArr, width, height) {
+            const padLeft = 56;
+            const padRight = 10;
+            const padTop = 10;
+            const padBottom = 18;
+            const innerW = Math.max(width - padLeft - padRight, 1);
+            const innerH = Math.max(height - padTop - padBottom, 1);
+            const baseY = padTop + innerH;
+
+            const safeDown = Array.isArray(downArr) && downArr.length > 0 ? downArr.map((v) => Math.max(0, Number(v) || 0)) : [0];
+            const safeUp = Array.isArray(upArr) && upArr.length > 0 ? upArr.map((v) => Math.max(0, Number(v) || 0)) : [0];
+            const count = Math.max(safeDown.length, safeUp.length);
+
+            let maxVal = 0;
+            let peakBps = 0;
+            let sumTotal = 0;
+            for (let i = 0; i < count; i++) {
+                const d = safeDown[i] || 0;
+                const u = safeUp[i] || 0;
+                maxVal = Math.max(maxVal, d, u);
+                const combined = d + u;
+                if (combined > peakBps) peakBps = combined;
+                sumTotal += combined;
             }
-        });
+            const minScale = 1024 * 1024; // 1 MB/s floor
+            const scaleMax = Math.max(maxVal * 1.15, minScale);
+            const avgBps = count > 0 ? sumTotal / count : 0;
 
-        socket.on('log', (line) => {
-            renderLogLine(line);
-        });
+            const stepX = count > 1 ? innerW / (count - 1) : 0;
+            const xAt = (i) => (count > 1 ? padLeft + i * stepX : padLeft + innerW / 2);
+            const yAt = (val) => baseY - (Math.min(Math.max(val, 0), scaleMax) / scaleMax) * innerH;
 
-        socket.on('logs:cleared', () => {
-            elLogs.innerHTML = '<div class="log-line" style="color: var(--text-dim)">Logs cleared. Waiting for new logs...</div>';
-        });
+            const downPoints = safeDown.map((v, i) => ({ x: xAt(i), y: yAt(v), val: v }));
+            const upPoints = safeUp.map((v, i) => ({ x: xAt(i), y: yAt(v), val: v }));
 
-        setTimeout(() => {
-            if (logsInitialized) return;
-            fetch('./api/logs')
-                .then(res => res.json())
-                .then(data => {
-                    if (!logsInitialized && data && Array.isArray(data.logs) && data.logs.length > 0) {
-                        logsInitialized = true;
-                        elLogs.innerHTML = '';
-                        data.logs.forEach(renderLogLine);
-                    }
-                })
-                .catch(() => {});
-        }, 1200);
+            const linePath = (pts) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+            const areaPath = (pts) => {
+                if (pts.length === 1) {
+                    const x = pts[0].x.toFixed(1);
+                    const y = pts[0].y.toFixed(1);
+                    return `M${x},${baseY.toFixed(1)} L${x},${y} L${x},${baseY.toFixed(1)} Z`;
+                }
+                return `${linePath(pts)} L${pts[pts.length - 1].x.toFixed(1)},${baseY.toFixed(1)} L${pts[0].x.toFixed(1)},${baseY.toFixed(1)} Z`;
+            };
 
-        // Clear logs button handler
-        const elClearLogs = document.getElementById('clear-logs-btn');
-        if (elClearLogs) {
-            elClearLogs.addEventListener('click', async () => {
-                if (!confirm('Permanently delete all upload logs?')) return;
-                elClearLogs.disabled = true;
-                elClearLogs.textContent = '⏳ CLEARING...';
-                try {
-                    const res = await fetch('./api/logs', { method: 'DELETE' });
-                    const data = await res.json();
-                    if (data.success) {
-                        elLogs.innerHTML = '<div class="log-line" style="color: var(--text-dim)">Logs cleared. Waiting for new logs...</div>';
-                    } else {
-                        alert('Error: ' + (data.error || 'Failed to clear logs'));
-                    }
-                } catch (e) {
-                    alert('Failed to clear logs: ' + e.message);
-                } finally {
-                    elClearLogs.disabled = false;
-                    elClearLogs.textContent = '🗑️ CLEAR';
+            return {
+                padLeft, padRight, padTop, padBottom, innerW, innerH, baseY,
+                count, scaleMax, peakBps, avgBps,
+                downPoints, upPoints,
+                downLine: linePath(downPoints),
+                upLine: linePath(upPoints),
+                downArea: areaPath(downPoints),
+                upArea: areaPath(upPoints)
+            };
+        }
+
+        /* ========== TOAST & INLINE CONFIRM HELPERS ========== */
+        const toastStack = document.getElementById('toastStack');
+
+        function showToast(message, level = 'info') {
+            if (!toastStack) return;
+            const el = document.createElement('div');
+            el.className = `toast ${level}`;
+            el.textContent = String(message || '');
+            toastStack.appendChild(el);
+            while (toastStack.childElementCount > 4) {
+                toastStack.removeChild(toastStack.firstChild);
+            }
+            setTimeout(() => {
+                if (el.parentNode) el.parentNode.removeChild(el);
+            }, 4000);
+        }
+
+        function armInlineConfirm(buttonEl, confirmLabel, onConfirm, timeoutMs = 4000) {
+            if (!buttonEl || buttonEl.disabled) return;
+            if (buttonEl.dataset.confirmArmed === '1') {
+                clearTimeout(Number(buttonEl.dataset.confirmTimer) || 0);
+                buttonEl.dataset.confirmArmed = '0';
+                buttonEl.classList.remove('confirm-armed');
+                const orig = buttonEl.dataset.confirmOrigLabel;
+                if (orig) buttonEl.textContent = orig;
+                onConfirm();
+                return;
+            }
+            buttonEl.dataset.confirmOrigLabel = buttonEl.textContent;
+            buttonEl.dataset.confirmArmed = '1';
+            buttonEl.textContent = confirmLabel;
+            buttonEl.classList.add('confirm-armed');
+            const timerId = setTimeout(() => {
+                buttonEl.dataset.confirmArmed = '0';
+                buttonEl.classList.remove('confirm-armed');
+                if (buttonEl.dataset.confirmOrigLabel) {
+                    buttonEl.textContent = buttonEl.dataset.confirmOrigLabel;
+                }
+            }, timeoutMs);
+            buttonEl.dataset.confirmTimer = String(timerId);
+        }
+
+        /* ========== THEME SWITCHER ========== */
+        const themeBtn = document.getElementById('themeSwitcherBtn');
+        const themePanel = document.getElementById('themePanel');
+        const themeOptions = Array.from(document.querySelectorAll('.theme-option'));
+
+        function setTheme(themeName) {
+            const resolved = VALID_THEMES.includes(themeName) ? themeName : 'cyan-pink';
+            document.documentElement.setAttribute('data-theme', resolved);
+            themeOptions.forEach((opt) => {
+                opt.classList.toggle('active', opt.dataset.theme === resolved);
+            });
+            return resolved;
+        }
+
+        setTheme(localStorage.getItem('nexly-theme') || 'cyan-pink');
+
+        if (themeBtn && themePanel) {
+            themeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const open = themePanel.classList.toggle('open');
+                themeBtn.setAttribute('aria-expanded', String(open));
+            });
+
+            themeOptions.forEach((opt) => {
+                opt.addEventListener('click', () => {
+                    const chosen = setTheme(opt.dataset.theme);
+                    localStorage.setItem('nexly-theme', chosen);
+                    themePanel.classList.remove('open');
+                    themeBtn.setAttribute('aria-expanded', 'false');
+                });
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!themePanel.contains(e.target) && e.target !== themeBtn) {
+                    themePanel.classList.remove('open');
+                    themeBtn.setAttribute('aria-expanded', 'false');
                 }
             });
         }
 
-        socket.on('update', (data) => {
-            const down = data.network.down;
-            const up = data.network.up;
-            elDown.textContent = formatSpeed(down);
-            elUp.textContent = formatSpeed(up);
-            elRing.style.borderTopColor = down > 0 ? '#00f3ff' : '#333';
-            elRing.style.borderRightColor = up > 0 ? '#bc13fe' : '#333';
+        /* ========== TRAFFIC CHART ========== */
+        const historyDown = new Array(MAX_TRAFFIC_SAMPLES).fill(0);
+        const historyUp = new Array(MAX_TRAFFIC_SAMPLES).fill(0);
+        let chartMode = 'area';
+        let chartWindow = 30;
+        let lastGeom = null;
+        let hoverIndex = null;
 
-            historyDown.shift(); historyDown.push(down);
-            historyUp.shift(); historyUp.push(up);
-            const localMax = Math.max(...historyDown, ...historyUp, 1000000);
-            const max = localMax * 1.2;
+        const elChartSvg = document.getElementById('trafficChartSvg');
+        const elChartStage = document.getElementById('chartStage');
+        const elChartTooltip = document.getElementById('trafficTooltip');
+        const elTrafficPeak = document.getElementById('trafficPeak');
+        const elTrafficAvg = document.getElementById('trafficAvg');
 
-            function renderBars(target, data, reverseData, color, heightProp) {
-                target.innerHTML = '';
-                // Logic based on style
-                let renderData = data;
-                if (currentStyle === 'converge' && target === elGraphUp) renderData = [...data].reverse(); // Left side reversed to flow LTR
-                if (currentStyle === 'diverge' && target === elGraphDown) renderData = [...data].reverse(); // Right side reversed to flow RTL (from center)
-                // Seismic: Standard flow (Right is newest)
+        function pushTrafficSample(downBps, upBps) {
+            historyDown.push(Math.max(0, Number(downBps) || 0));
+            historyUp.push(Math.max(0, Number(upBps) || 0));
+            while (historyDown.length > MAX_TRAFFIC_SAMPLES) historyDown.shift();
+            while (historyUp.length > MAX_TRAFFIC_SAMPLES) historyUp.shift();
+        }
 
-                renderData.forEach(val => {
-                    const bar = document.createElement('div');
-                    bar.className = 'bar';
-                    bar.style.backgroundColor = color;
-                    const h = Math.min((val / max) * 100, 100);
-                    // For seismic, height works normally (flex-end align vs flex-start align)
-                    bar.style.height = `${h + 2}%`;
-                    target.appendChild(bar);
-                });
+        function renderTrafficChart() {
+            if (!elChartSvg) return;
+            const W = 640;
+            const H = 176;
+            const sliceDown = historyDown.slice(-chartWindow);
+            const sliceUp = historyUp.slice(-chartWindow);
+            const g = computeTrafficSeries(sliceDown, sliceUp, W, H);
+            lastGeom = g;
+
+            if (elTrafficPeak) elTrafficPeak.textContent = `${formatSpeed(g.peakBps)} MB/s`;
+            if (elTrafficAvg) elTrafficAvg.textContent = `${formatSpeed(g.avgBps)} MB/s`;
+
+            const tickFracs = [1, 0.5, 0];
+            const gridMarkup = tickFracs.map((f) => {
+                const y = (g.baseY - f * g.innerH).toFixed(1);
+                const label = `${(g.scaleMax * f / 1024 / 1024).toFixed(1)} MB/s`;
+                return `
+                    <line x1="${g.padLeft}" y1="${y}" x2="${W - g.padRight}" y2="${y}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />
+                    <text x="${g.padLeft - 8}" y="${Number(y) + 3}" text-anchor="end" fill="#71717a" font-size="9.5" font-family="JetBrains Mono, monospace">${label}</text>
+                `;
+            }).join('');
+
+            const xLabelLeft = `-${chartWindow * 2}s`;
+            const xLabels = `
+                <text x="${g.padLeft}" y="${H - 3}" text-anchor="start" fill="#52525b" font-size="9.5" font-family="JetBrains Mono, monospace">${xLabelLeft}</text>
+                <text x="${W - g.padRight}" y="${H - 3}" text-anchor="end" fill="#52525b" font-size="9.5" font-family="JetBrains Mono, monospace">now</text>
+            `;
+
+            let seriesMarkup = '';
+            if (chartMode === 'bars') {
+                const slot = g.innerW / Math.max(g.count, 1);
+                const bw = Math.max(slot * 0.34, 1.5);
+                const bars = [];
+                for (let i = 0; i < g.count; i++) {
+                    const dp = g.downPoints[i];
+                    const up = g.upPoints[i];
+                    const dh = Math.max(g.baseY - dp.y, 0);
+                    const uh = Math.max(g.baseY - up.y, 0);
+                    bars.push(`<rect x="${(dp.x - bw - 0.5).toFixed(1)}" y="${dp.y.toFixed(1)}" width="${bw.toFixed(1)}" height="${dh.toFixed(1)}" rx="1" fill="var(--accent-down)" opacity="0.88" />`);
+                    bars.push(`<rect x="${(up.x + 0.5).toFixed(1)}" y="${up.y.toFixed(1)}" width="${bw.toFixed(1)}" height="${uh.toFixed(1)}" rx="1" fill="var(--accent-up)" opacity="0.88" />`);
+                }
+                seriesMarkup = bars.join('');
+            } else {
+                seriesMarkup = `
+                    <defs>
+                        <linearGradient id="gradDown" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" style="stop-color:var(--accent-down); stop-opacity:0.28" />
+                            <stop offset="100%" style="stop-color:var(--accent-down); stop-opacity:0.01" />
+                        </linearGradient>
+                        <linearGradient id="gradUp" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" style="stop-color:var(--accent-up); stop-opacity:0.22" />
+                            <stop offset="100%" style="stop-color:var(--accent-up); stop-opacity:0.01" />
+                        </linearGradient>
+                    </defs>
+                    <path d="${g.downArea}" fill="url(#gradDown)" />
+                    <path d="${g.downLine}" fill="none" stroke="var(--accent-down)" stroke-width="2" stroke-linejoin="round" />
+                    <path d="${g.upArea}" fill="url(#gradUp)" />
+                    <path d="${g.upLine}" fill="none" stroke="var(--accent-up)" stroke-width="1.8" stroke-linejoin="round" />
+                `;
             }
 
-            renderBars(elGraphUp, historyUp, historyUp, 'var(--neon-pink)');
-            renderBars(elGraphDown, historyDown, historyDown, 'var(--neon-blue)');
+            let hoverMarkup = '';
+            if (hoverIndex !== null && hoverIndex >= 0 && hoverIndex < g.count) {
+                const dp = g.downPoints[hoverIndex];
+                const up = g.upPoints[hoverIndex];
+                hoverMarkup = `
+                    <line x1="${dp.x.toFixed(1)}" y1="${g.padTop}" x2="${dp.x.toFixed(1)}" y2="${g.baseY}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="2 3" />
+                    <circle cx="${dp.x.toFixed(1)}" cy="${dp.y.toFixed(1)}" r="3.5" fill="var(--accent-down)" stroke="#09090b" stroke-width="1.5" />
+                    <circle cx="${up.x.toFixed(1)}" cy="${up.y.toFixed(1)}" r="3.5" fill="var(--accent-up)" stroke="#09090b" stroke-width="1.5" />
+                `;
+            }
 
+            elChartSvg.innerHTML = gridMarkup + seriesMarkup + xLabels + hoverMarkup;
+        }
 
-            const elDownList = document.getElementById('download-list');
-            const elUpList = document.getElementById('upload-list');
-            const elDownCount = document.getElementById('down-count');
-            const elUpCount = document.getElementById('up-count');
+        function updateChartTooltip(clientX) {
+            if (!elChartStage || !elChartTooltip || !lastGeom) return;
+            const rect = elChartStage.getBoundingClientRect();
+            const relX = ((clientX - rect.left) / Math.max(rect.width, 1)) * 640;
+            const ratio = Math.min(Math.max((relX - lastGeom.padLeft) / Math.max(lastGeom.innerW, 1), 0), 1);
+            const idx = Math.round(ratio * Math.max(lastGeom.count - 1, 0));
+            hoverIndex = idx;
+            renderTrafficChart();
 
-            function renderList(container, items, color) {
-                container.innerHTML = '';
-                if (items.length === 0) {
-                    container.innerHTML = '<div style="font-size:11px; color:rgba(255,255,255,0.2); font-style:italic;">No active tasks</div>';
-                    return;
-                }
-                items.forEach(t => {
-                    const item = document.createElement('div');
-                    item.className = 'transfer-item';
-                    const safeName = escapeHtml(t.name);
-                    const safeSize = escapeHtml(t.size);
-                    const safeProgress = Math.max(0, Math.min(100, Number(t.progress) || 0));
-                    const progressText = t.progress === -1 ? 'calculating...' : safeProgress.toFixed(1) + '%';
-                    item.innerHTML = `
-                        <div class="transfer-name" title="${safeName}">
-                            ${safeName}
+            const downVal = lastGeom.downPoints[idx]?.val || 0;
+            const upVal = lastGeom.upPoints[idx]?.val || 0;
+            const secsAgo = (lastGeom.count - 1 - idx) * 2;
+            elChartTooltip.innerHTML = `
+                <div style="color:#71717a; margin-bottom:2px;">${secsAgo === 0 ? 'now' : `-${secsAgo}s`}</div>
+                <div class="chart-tooltip-row"><span style="color:var(--accent-down)">Down</span><span>${formatSpeed(downVal)} MB/s</span></div>
+                <div class="chart-tooltip-row"><span style="color:var(--accent-up)">Up</span><span>${formatSpeed(upVal)} MB/s</span></div>
+            `;
+            const pctLeft = (lastGeom.downPoints[idx]?.x || 0) / 640;
+            elChartTooltip.style.left = pctLeft > 0.65 ? 'auto' : `calc(${(pctLeft * 100).toFixed(1)}% + 12px)`;
+            elChartTooltip.style.right = pctLeft > 0.65 ? `calc(${((1 - pctLeft) * 100).toFixed(1)}% + 12px)` : 'auto';
+            elChartTooltip.classList.add('visible');
+        }
+
+        if (elChartStage) {
+            elChartStage.addEventListener('pointermove', (e) => updateChartTooltip(e.clientX));
+            elChartStage.addEventListener('pointerleave', () => {
+                hoverIndex = null;
+                if (elChartTooltip) elChartTooltip.classList.remove('visible');
+                renderTrafficChart();
+            });
+        }
+
+        document.querySelectorAll('[data-chart-mode]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                chartMode = btn.dataset.chartMode === 'bars' ? 'bars' : 'area';
+                document.querySelectorAll('[data-chart-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+                renderTrafficChart();
+            });
+        });
+
+        document.querySelectorAll('[data-chart-window]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                chartWindow = Number(btn.dataset.chartWindow) === 60 ? 60 : 30;
+                document.querySelectorAll('[data-chart-window]').forEach((b) => b.classList.toggle('active', b === btn));
+                hoverIndex = null;
+                if (elChartTooltip) elChartTooltip.classList.remove('visible');
+                renderTrafficChart();
+            });
+        });
+
+        renderTrafficChart();
+
+        /* ========== TRANSFERS & SERVICE BADGES ========== */
+        function renderTransfers(container, items, colorVar, emptyLabel) {
+            if (!container) return;
+            const list = Array.isArray(items) ? items : [];
+            if (list.length === 0) {
+                container.innerHTML = `<div class="empty-state">${escapeHtml(emptyLabel)}</div>`;
+                return;
+            }
+            container.innerHTML = list.map((t) => {
+                const safeName = escapeHtml(t?.name || 'Unknown');
+                const safeSize = escapeHtml(t?.size || '—');
+                const rawProg = Number(t?.progress);
+                const isIndeterminate = rawProg === -1 || !isFinite(rawProg);
+                const pct = isIndeterminate ? 0 : Math.max(0, Math.min(100, rawProg));
+                const pctLabel = isIndeterminate ? 'calculating…' : `${pct.toFixed(1)}%`;
+                const speedLabel = `${escapeHtml(formatByteSpeed(t?.speed || 0))}/s`;
+                return `
+                    <div class="task-item">
+                        <div class="task-top">
+                            <span class="task-name" title="${safeName}">${safeName}</span>
+                            <span class="task-pct mono tnums" style="color:${colorVar};">${pctLabel}</span>
                         </div>
                         <div class="progress-track">
-                            <div class="progress-fill" style="width:${safeProgress}%; background-color:${color}; box-shadow:0 0 10px ${color};"></div>
+                            <div class="progress-fill ${isIndeterminate ? 'indeterminate' : ''}" style="width:${pct}%; background-color:${colorVar};"></div>
                         </div>
-                        <div class="transfer-meta">
+                        <div class="task-meta mono tnums">
+                            <span>${speedLabel}</span>
                             <span>${safeSize}</span>
-                            <span style="color:${color}">${progressText}</span>
-                            <span>${escapeHtml(formatByteSpeed(t.speed))}/s</span>
-                        </div>`;
-                    container.appendChild(item);
-                });
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateServiceBadge(id, isOnline) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.toggle('online', Boolean(isOnline));
+            el.classList.toggle('offline', !isOnline);
+            el.title = `${el.querySelector('.name')?.textContent || id}: ${isOnline ? 'Online' : 'Offline'}`;
+        }
+
+        function clearSkeleton(el) {
+            if (el) el.classList.remove('skeleton');
+        }
+
+        /* ========== SOCKET.IO LIVE STREAM ========== */
+        const elConn = document.getElementById('conn-status');
+        const elConnText = elConn ? elConn.querySelector('.conn-text') : null;
+        const socket = io();
+
+        function setConnectionState(state, label) {
+            if (!elConn) return;
+            elConn.classList.remove('online', 'offline', 'reconnecting');
+            if (state) elConn.classList.add(state);
+            if (elConnText) elConnText.textContent = label;
+        }
+
+        socket.on('connect', () => setConnectionState('online', 'Live · 2s'));
+        socket.on('disconnect', () => setConnectionState('offline', 'Offline'));
+        socket.on('reconnect_attempt', () => setConnectionState('reconnecting', 'Reconnecting…'));
+
+        socket.on('update', (data) => {
+            if (!data || typeof data !== 'object') return;
+            const down = Number(data.network?.down) || 0;
+            const up = Number(data.network?.up) || 0;
+
+            const elDown = document.getElementById('down-speed');
+            const elUp = document.getElementById('up-speed');
+            if (elDown) elDown.textContent = formatSpeed(down);
+            if (elUp) elUp.textContent = formatSpeed(up);
+
+            pushTrafficSample(down, up);
+            renderTrafficChart();
+
+            const downloads = Array.isArray(data.activeTransfers?.downloads) ? data.activeTransfers.downloads : [];
+            const uploads = Array.isArray(data.activeTransfers?.uploads) ? data.activeTransfers.uploads : [];
+            const elDownCount = document.getElementById('down-count');
+            const elUpCount = document.getElementById('up-count');
+            const elTotalOps = document.getElementById('total-ops-count');
+            const elDownListSpeed = document.getElementById('down-list-speed');
+            const elUpListSpeed = document.getElementById('up-list-speed');
+
+            if (elDownCount) elDownCount.textContent = String(downloads.length);
+            if (elUpCount) elUpCount.textContent = String(uploads.length);
+            if (elTotalOps) elTotalOps.textContent = `${downloads.length + uploads.length} active`;
+            if (elDownListSpeed) elDownListSpeed.textContent = `${formatSpeed(down)} MB/s`;
+            if (elUpListSpeed) elUpListSpeed.textContent = `${formatSpeed(up)} MB/s`;
+
+            renderTransfers(document.getElementById('download-list'), downloads, 'var(--accent-down)', 'No active downloads');
+            renderTransfers(document.getElementById('upload-list'), uploads, 'var(--accent-up)', 'No active uploads');
+
+            const sys = data.system || {};
+            const elOs = document.getElementById('os-name');
+            const elHost = document.getElementById('os-hostname');
+            if (elOs && sys.os) {
+                elOs.textContent = sys.os;
+                clearSkeleton(elOs);
+            }
+            if (elHost) {
+                elHost.textContent = sys.hostname && sys.hostname !== 'Unknown' ? sys.hostname : 'Host unavailable';
+                clearSkeleton(elHost);
             }
 
-            function formatByteSpeed(bytes) {
-                if (bytes === 0) return '0 B';
-                const k = 1024;
-                const sizes = ['B', 'KB', 'MB'];
-                const i = Math.floor(Math.log(bytes) / Math.log(k));
-                return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + (sizes[i] || 'GB');
-            }
-
-            elDownCount.textContent = data.activeTransfers.downloads.length;
-            elUpCount.textContent = data.activeTransfers.uploads.length;
-
-            renderList(elDownList, data.activeTransfers.downloads, 'var(--neon-blue)');
-            renderList(elUpList, data.activeTransfers.uploads, 'var(--neon-pink)');
-
-            if (data.system.os) elOs.textContent = data.system.os;
-            if (data.system.hostname && data.system.hostname !== 'Unknown') {
-                document.getElementById('os-hostname').textContent = data.system.hostname;
-            }
-
-            if (data.system.cpu) {
-                if (data.system.cpu.model && data.system.cpu.model !== 'Unknown CPU') {
-                    elCpuModel.textContent = data.system.cpu.model;
+            if (sys.cpu) {
+                const load = Math.max(0, Math.min(100, Number(sys.cpu.load) || 0));
+                const elCores = document.getElementById('cpu-cores');
+                const elCpuText = document.getElementById('cpu-load-text');
+                const elCpuModel = document.getElementById('cpu-model');
+                const elCpuBar = document.getElementById('cpu-bar');
+                if (elCores) elCores.textContent = String(sys.cpu.cores || '—');
+                if (elCpuText) elCpuText.textContent = `${load}%`;
+                if (elCpuModel) {
+                    elCpuModel.textContent = sys.cpu.model && sys.cpu.model !== 'Unknown CPU' ? sys.cpu.model : 'Processor';
+                    clearSkeleton(elCpuModel);
                 }
-                document.getElementById('cpu-cores').textContent = data.system.cpu.cores || 1;
-                elCpuText.textContent = `${data.system.cpu.load}% Load`;
-                elCpuBar.style.width = `${data.system.cpu.load}%`;
-                elCpuBar.style.background = data.system.cpu.load > 80 ? '#ff0055' : '#f1c40f';
+                if (elCpuBar) {
+                    elCpuBar.style.width = `${load}%`;
+                    elCpuBar.style.background = load > 80 ? 'var(--danger)' : 'var(--accent-down)';
+                }
             }
-            if (data.system.ram) { elRamText.textContent = `${data.system.ram.used}/${data.system.ram.total}`; elRamPercent.textContent = `${data.system.ram.usedPercent}% Used`; elRamBar.style.width = `${data.system.ram.usedPercent}%`; }
-            if (data.system.disk) { elDiskText.textContent = `${data.system.disk.free} Free`; elDiskTotal.textContent = `Total: ${data.system.disk.total}`; elDiskBar.style.width = `${data.system.disk.usedPercent}%`; elDiskBar.style.background = data.system.disk.usedPercent > 80 ? '#ff0055' : 'var(--neon-pink)'; }
 
-            // Service Status Updates
+            if (sys.ram) {
+                const ramPct = Math.max(0, Math.min(100, Number(sys.ram.usedPercent) || 0));
+                const elRamText = document.getElementById('ram-text');
+                const elRamPct = document.getElementById('ram-percent');
+                const elRamBar = document.getElementById('ram-bar');
+                if (elRamText) {
+                    elRamText.textContent = `${sys.ram.used || '0G'} / ${sys.ram.total || '0G'}`;
+                    clearSkeleton(elRamText);
+                }
+                if (elRamPct) elRamPct.textContent = `${ramPct}%`;
+                if (elRamBar) {
+                    elRamBar.style.width = `${ramPct}%`;
+                    elRamBar.style.background = ramPct > 85 ? 'var(--danger)' : 'var(--ok)';
+                }
+            }
+
+            if (sys.disk) {
+                const diskPct = Math.max(0, Math.min(100, Number(sys.disk.usedPercent) || 0));
+                const elDiskText = document.getElementById('disk-text');
+                const elDiskTotal = document.getElementById('disk-total');
+                const elDiskUsed = document.getElementById('disk-used-label');
+                const elDiskBar = document.getElementById('disk-bar');
+                if (elDiskText) {
+                    elDiskText.textContent = `${sys.disk.free || '0G'} free`;
+                    clearSkeleton(elDiskText);
+                }
+                if (elDiskTotal) elDiskTotal.textContent = `Total: ${sys.disk.total || '0G'}`;
+                if (elDiskUsed) elDiskUsed.textContent = `${diskPct}% used`;
+                if (elDiskBar) {
+                    elDiskBar.style.width = `${diskPct}%`;
+                    elDiskBar.style.background = diskPct > 80 ? 'var(--danger)' : 'var(--accent-up)';
+                }
+            }
+
             updateServiceBadge('svc-aria2', data.services?.aria2);
             updateServiceBadge('svc-rclone', data.services?.rclone);
             updateServiceBadge('svc-files', data.services?.filebrowser);
             updateServiceBadge('svc-portainer', data.services?.portainer);
 
-            // Show loaded Aria2 tracker count (stable count comes from /api/tracker-health)
             if (data.trackers) {
-                document.getElementById('tracker-active').textContent = `● ${data.trackers.active} Loaded`;
+                const elTrackerActive = document.getElementById('tracker-active');
+                if (elTrackerActive) elTrackerActive.textContent = `${Number(data.trackers.active) || 0} Loaded`;
             }
         });
 
-        function updateServiceBadge(id, isOnline) {
-            const el = document.getElementById(id);
-            if (!el) return;
-            const statusText = el.querySelector('.status');
+        /* ========== UPLOAD LOG STREAM ========== */
+        const elLogs = document.getElementById('log-container');
+        const elLogPause = document.getElementById('logPauseBtn');
+        const elLogCopy = document.getElementById('logCopyBtn');
+        const elClearLogs = document.getElementById('clear-logs-btn');
 
-            if (isOnline) {
-                el.classList.add('online');
-                // el.classList.remove('offline'); // Optional if strictly toggling
-                statusText.textContent = 'ONLINE';
-            } else {
-                el.classList.remove('online');
-                statusText.textContent = 'OFFLINE';
+        let logBuffer = [];
+        let logFilter = 'all';
+        let isLogPaused = false;
+        let pendingWhilePaused = 0;
+        let logsInitialized = false;
+
+        function getFilteredLogs() {
+            if (logFilter === 'all') return logBuffer;
+            if (logFilter === 'info') return logBuffer.filter((e) => e.level === 'info' || e.level === 'sync');
+            return logBuffer.filter((e) => e.level === logFilter);
+        }
+
+        function renderLogs() {
+            if (!elLogs) return;
+            const visible = getFilteredLogs();
+            elLogs.innerHTML = '';
+            if (visible.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'log-empty';
+                empty.textContent = logBuffer.length === 0 ? 'Waiting for logs…' : 'No log lines match this filter.';
+                elLogs.appendChild(empty);
+                return;
+            }
+            visible.forEach((entry) => {
+                const row = document.createElement('div');
+                row.className = `log-line level-${entry.level}`;
+                row.textContent = entry.text;
+                elLogs.appendChild(row);
+            });
+            if (!isLogPaused) {
+                elLogs.scrollTop = elLogs.scrollHeight;
             }
         }
 
-        // ========== THEME SWITCHER SYSTEM ==========
-        (function () {
-            // Create theme switcher HTML
-            const themeSwitcherHTML = `
-                <div class="theme-switcher-btn" id="themeSwitcherBtn">🎨</div>
-                <div class="theme-panel" id="themePanel">
-                    <div class="theme-panel-header"><h3>🎨 CHOOSE THEME</h3></div>
-                    <div class="theme-option theme-cyan-pink active" data-theme="cyan-pink">
-                        <div class="theme-colors"><div class="color-badge"></div><div class="color-badge"></div></div>
-                        <div class="theme-name">Cyan & Pink</div>
-                    </div>
-                    <div class="theme-option theme-purple-magenta" data-theme="purple-magenta">
-                        <div class="theme-colors"><div class="color-badge"></div><div class="color-badge"></div></div>
-                        <div class="theme-name">Purple & Magenta</div>
-                    </div>
-                    <div class="theme-option theme-matrix-green" data-theme="matrix-green">
-                        <div class="theme-colors"><div class="color-badge"></div><div class="color-badge"></div></div>
-                        <div class="theme-name">Matrix Green</div>
-                    </div>
-                    <div class="theme-option theme-tron-blue" data-theme="tron-blue">
-                        <div class="theme-colors"><div class="color-badge"></div><div class="color-badge"></div></div>
-                        <div class="theme-name">Tron Blue</div>
-                    </div>
-                </div>
-            `;
-
-            // Inject theme switcher into body
-            document.body.insertAdjacentHTML('afterbegin', themeSwitcherHTML);
-
-            // Get elements
-            const themeSwitcherBtn = document.getElementById('themeSwitcherBtn');
-            const themePanel = document.getElementById('themePanel');
-            const themeOptions = document.querySelectorAll('.theme-option');
-
-            // Load saved theme or default
-            const savedTheme = localStorage.getItem('nexly-theme') || 'cyan-pink';
-            setTheme(savedTheme);
-
-            // Toggle panel
-            themeSwitcherBtn.addEventListener('click', () => {
-                themePanel.classList.toggle('active');
-            });
-
-            // Close panel when clicking outside
-            document.addEventListener('click', (e) => {
-                if (!themePanel.contains(e.target) && e.target !== themeSwitcherBtn) {
-                    themePanel.classList.remove('active');
-                }
-            });
-
-            // Theme option click handlers
-            themeOptions.forEach(option => {
-                option.addEventListener('click', () => {
-                    const theme = option.dataset.theme;
-                    setTheme(theme);
-                    localStorage.setItem('nexly-theme', theme);
-
-                    // Update active state
-                    themeOptions.forEach(opt => opt.classList.remove('active'));
-                    option.classList.add('active');
-                });
-            });
-
-            function setTheme(themeName) {
-                document.documentElement.setAttribute('data-theme', themeName);
-                // Update active option
-                themeOptions.forEach(opt => {
-                    opt.classList.toggle('active', opt.dataset.theme === themeName);
-                });
+        function appendLogLine(raw) {
+            const clean = (typeof raw === 'string' ? raw : '').replace(ANSI_RE, '').trim();
+            if (!clean) return;
+            logBuffer.push({ text: clean, level: classifyLogLevel(clean) });
+            if (logBuffer.length > MAX_LOG_LINES) {
+                logBuffer = logBuffer.slice(-MAX_LOG_LINES);
             }
-        })();
-
-        // ========== TRACKER HEALTH MONITORING ==========
-        (function () {
-            const elActive = document.getElementById('tracker-active');
-            const elDead = document.getElementById('tracker-dead');
-            const cleanupBtn = document.getElementById('cleanup-trackers-btn');
-
-            // Fetch tracker health every 30 seconds
-            async function updateTrackerHealth() {
-                try {
-                    const response = await fetch('./api/tracker-health');
-                    const data = await response.json();
-
-                    elDead.textContent = `● ${data.working} Stable API`;
-
-                    console.log('[TRACKER HEALTH]', data);
-                } catch (error) {
-                    console.error('[TRACKER] Failed to fetch health:', error);
-                }
+            if (isLogPaused) {
+                pendingWhilePaused++;
+                if (elLogPause) elLogPause.textContent = `Resume (+${pendingWhilePaused})`;
+                return;
             }
+            renderLogs();
+        }
 
-            // Cleanup button handler
-            cleanupBtn.addEventListener('click', async () => {
-                const originalText = cleanupBtn.innerHTML;
-                cleanupBtn.innerHTML = '⏳ Cleaning...';
-                cleanupBtn.disabled = true;
-                cleanupBtn.style.opacity = '0.6';
+        socket.on('logs:init', (lines) => {
+            if (Array.isArray(lines) && lines.length > 0) {
+                logsInitialized = true;
+                logBuffer = lines
+                    .map((l) => (typeof l === 'string' ? l : '').replace(ANSI_RE, '').trim())
+                    .filter(Boolean)
+                    .slice(-MAX_LOG_LINES)
+                    .map((text) => ({ text, level: classifyLogLevel(text) }));
+                pendingWhilePaused = 0;
+                renderLogs();
+            }
+        });
 
-                try {
-                    const response = await fetch('./api/tracker-cleanup');
-                    const data = await response.json();
+        socket.on('log', (line) => appendLogLine(line));
 
-                    console.log(`[TRACKER] Removed ${data.removed} dead trackers`);
-                    cleanupBtn.innerHTML = `✅ Removed ${data.removed}`;
+        socket.on('logs:cleared', () => {
+            logBuffer = [];
+            pendingWhilePaused = 0;
+            if (isLogPaused && elLogPause) elLogPause.textContent = 'Resume';
+            renderLogs();
+        });
 
-                    // Refresh health status
-                    setTimeout(() => {
-                        updateTrackerHealth();
-                        cleanupBtn.innerHTML = originalText;
-                        cleanupBtn.disabled = false;
-                        cleanupBtn.style.opacity = '1';
-                    }, 2000);
-                } catch (error) {
-                    console.error('[TRACKER] Cleanup failed:', error);
-                    cleanupBtn.innerHTML = '❌ Failed';
-                    setTimeout(() => {
-                        cleanupBtn.innerHTML = originalText;
-                        cleanupBtn.disabled = false;
-                        cleanupBtn.style.opacity = '1';
-                    }, 2000);
+        setTimeout(() => {
+            if (logsInitialized) return;
+            fetch('./api/logs')
+                .then((res) => res.json())
+                .then((data) => {
+                    if (!logsInitialized && Array.isArray(data?.logs) && data.logs.length > 0) {
+                        logsInitialized = true;
+                        logBuffer = data.logs
+                            .map((l) => (typeof l === 'string' ? l : '').replace(ANSI_RE, '').trim())
+                            .filter(Boolean)
+                            .slice(-MAX_LOG_LINES)
+                            .map((text) => ({ text, level: classifyLogLevel(text) }));
+                        renderLogs();
+                    }
+                })
+                .catch(() => {});
+        }, 1200);
+
+        document.querySelectorAll('[data-log-filter]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                logFilter = btn.dataset.logFilter || 'all';
+                document.querySelectorAll('[data-log-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+                renderLogs();
+            });
+        });
+
+        if (elLogPause) {
+            elLogPause.addEventListener('click', () => {
+                isLogPaused = !isLogPaused;
+                elLogPause.setAttribute('aria-pressed', String(isLogPaused));
+                if (isLogPaused) {
+                    pendingWhilePaused = 0;
+                    elLogPause.textContent = 'Resume';
+                } else {
+                    pendingWhilePaused = 0;
+                    elLogPause.textContent = 'Pause';
+                    renderLogs();
                 }
             });
+        }
 
-            // Initial fetch and periodic updates
-            updateTrackerHealth();
-            setInterval(updateTrackerHealth, 30000); // Every 30 seconds
-        })();
-
-        // ========== CLOUD STORAGE MANAGEMENT ==========
-        (function() {
-            const panel = document.getElementById('cloudPanel');
-            const list = document.getElementById('cloudDestList');
-            const openBtn = document.getElementById('cloudMgrBtn');
-            const closeBtn = document.getElementById('cloudCloseBtn');
-            const addBtn = document.getElementById('cloudAddBtn');
-            const remoteSelect = document.getElementById('cloudNewRemote');
-
-            openBtn.addEventListener('click', () => { panel.style.display = 'block'; loadDestinations(); loadRemotes(); });
-
-            const toggleConfBtn = document.getElementById('toggleRcloneConfBtn');
-            const confSection = document.getElementById('rcloneConfSection');
-            const confText = document.getElementById('rcloneConfText');
-            const saveConfBtn = document.getElementById('saveRcloneConfBtn');
-            const confStatus = document.getElementById('rcloneConfStatus');
-
-            if (toggleConfBtn && confSection) {
-                toggleConfBtn.addEventListener('click', async () => {
-                    if (confSection.style.display === 'none' || !confSection.style.display) {
-                        confSection.style.display = 'block';
-                        await loadRcloneConfig();
+        if (elLogCopy) {
+            elLogCopy.addEventListener('click', async () => {
+                const payload = getFilteredLogs().map((e) => e.text).join('\n');
+                if (!payload) {
+                    showToast('No log lines to copy', 'info');
+                    return;
+                }
+                try {
+                    if (navigator.clipboard?.writeText) {
+                        await navigator.clipboard.writeText(payload);
                     } else {
-                        confSection.style.display = 'none';
+                        const ta = document.createElement('textarea');
+                        ta.value = payload;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                    }
+                    showToast(`Copied ${getFilteredLogs().length} log lines`, 'success');
+                } catch (e) {
+                    showToast('Copy failed — clipboard unavailable', 'error');
+                }
+            });
+        }
+
+        if (elClearLogs) {
+            elClearLogs.addEventListener('click', () => {
+                armInlineConfirm(elClearLogs, 'Confirm clear?', async () => {
+                    elClearLogs.disabled = true;
+                    elClearLogs.textContent = 'Clearing…';
+                    try {
+                        const res = await fetch('./api/logs', { method: 'DELETE' });
+                        const data = await res.json();
+                        if (res.ok && data?.success) {
+                            logBuffer = [];
+                            pendingWhilePaused = 0;
+                            renderLogs();
+                            showToast('Logs cleared', 'success');
+                        } else {
+                            showToast(data?.error || 'Failed to clear logs', 'error');
+                        }
+                    } catch (e) {
+                        showToast(`Failed to clear logs: ${e.message}`, 'error');
+                    } finally {
+                        elClearLogs.disabled = false;
+                        elClearLogs.textContent = 'Clear';
                     }
                 });
-            }
+            });
+        }
 
-            async function loadRcloneConfig() {
+        /* ========== TRACKER HEALTH ========== */
+        const elTrackerDead = document.getElementById('tracker-dead');
+        const btnEnhance = document.getElementById('enhance-trackers-btn');
+        const btnCleanup = document.getElementById('cleanup-trackers-btn');
+
+        async function updateTrackerHealth(force = false) {
+            try {
+                const res = await fetch(force ? './api/tracker-health?refresh=true' : './api/tracker-health');
+                const data = await res.json();
+                if (elTrackerDead) elTrackerDead.textContent = `${Number(data?.working) || 0} Stable API`;
+            } catch (e) {
+                if (elTrackerDead) elTrackerDead.textContent = 'API unavailable';
+            }
+        }
+
+        if (btnEnhance) {
+            btnEnhance.addEventListener('click', async () => {
+                const orig = btnEnhance.textContent;
+                btnEnhance.disabled = true;
+                btnEnhance.textContent = 'Enhancing…';
                 try {
-                    const res = await fetch('./api/cloud/rclone-config');
+                    const res = await fetch('./api/enhance-all', { method: 'POST' });
                     const data = await res.json();
-                    if (confText) confText.value = data.config || '';
-                } catch(e) {
-                    if (confText) confText.value = '# Error loading rclone.conf';
+                    if (!res.ok || data?.success === false) {
+                        showToast(data?.error || 'Failed to enhance trackers', 'error');
+                    } else if ((data?.enhanced || 0) === 0) {
+                        showToast('No active downloads to enhance', 'info');
+                    } else {
+                        showToast(`Enhanced ${data.enhanced} download${data.enhanced === 1 ? '' : 's'} (+${data.trackersAdded} trackers)`, 'success');
+                    }
+                    updateTrackerHealth();
+                } catch (e) {
+                    showToast(`Enhance failed: ${e.message}`, 'error');
+                } finally {
+                    btnEnhance.disabled = false;
+                    btnEnhance.textContent = orig;
+                }
+            });
+        }
+
+        if (btnCleanup) {
+            btnCleanup.addEventListener('click', async () => {
+                const orig = btnCleanup.textContent;
+                btnCleanup.disabled = true;
+                btnCleanup.textContent = 'Cleaning…';
+                try {
+                    const res = await fetch('./api/tracker-cleanup');
+                    const data = await res.json();
+                    if (!res.ok || data?.success === false) {
+                        showToast(data?.error || 'Cleanup failed', 'error');
+                    } else {
+                        showToast(`Removed ${Number(data?.removed) || 0} dead trackers`, 'success');
+                    }
+                    updateTrackerHealth();
+                } catch (e) {
+                    showToast(`Cleanup failed: ${e.message}`, 'error');
+                } finally {
+                    btnCleanup.disabled = false;
+                    btnCleanup.textContent = orig;
+                }
+            });
+        }
+
+        updateTrackerHealth();
+        setInterval(() => updateTrackerHealth(false), 30000);
+
+        /* ========== CLOUD SLIDE-OVER DRAWER ========== */
+        const cloudOpenBtn = document.getElementById('cloudMgrBtn');
+        const cloudCloseBtn = document.getElementById('cloudCloseBtn');
+        const cloudDrawer = document.getElementById('cloudDrawer');
+        const cloudBackdrop = document.getElementById('cloudBackdrop');
+        const cloudTabs = Array.from(document.querySelectorAll('[data-cloud-tab]'));
+        const cloudDestList = document.getElementById('cloudDestList');
+        const cloudNewName = document.getElementById('cloudNewName');
+        const cloudNewRemote = document.getElementById('cloudNewRemote');
+        const cloudNewPath = document.getElementById('cloudNewPath');
+        const cloudAddBtn = document.getElementById('cloudAddBtn');
+        const cloudAddError = document.getElementById('cloudAddError');
+        const rcloneConfText = document.getElementById('rcloneConfText');
+        const rcloneConfStatus = document.getElementById('rcloneConfStatus');
+        const saveRcloneConfBtn = document.getElementById('saveRcloneConfBtn');
+
+        let rcloneConfigLoaded = false;
+
+        function switchCloudTab(tab) {
+            cloudTabs.forEach((btn) => {
+                const active = btn.dataset.cloudTab === tab;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', String(active));
+            });
+            document.getElementById('cloudTabDestinations')?.classList.toggle('active', tab === 'destinations');
+            document.getElementById('cloudTabAdd')?.classList.toggle('active', tab === 'add');
+            document.getElementById('cloudTabConfig')?.classList.toggle('active', tab === 'config');
+            if (tab === 'config' && !rcloneConfigLoaded) {
+                loadRcloneConfig();
+            }
+        }
+
+        function openCloudDrawer(tab = 'destinations') {
+            cloudDrawer?.classList.add('open');
+            cloudDrawer?.setAttribute('aria-hidden', 'false');
+            cloudBackdrop?.classList.add('open');
+            switchCloudTab(tab);
+            loadCloudDestinations();
+            loadCloudRemotes();
+        }
+
+        function closeCloudDrawer() {
+            cloudDrawer?.classList.remove('open');
+            cloudDrawer?.setAttribute('aria-hidden', 'true');
+            cloudBackdrop?.classList.remove('open');
+        }
+
+        async function loadCloudRemotes() {
+            if (!cloudNewRemote) return;
+            try {
+                const res = await fetch('./api/cloud/remotes');
+                const data = await res.json();
+                cloudNewRemote.innerHTML = '';
+                const remotes = Array.isArray(data?.remotes) ? data.remotes : [];
+                if (remotes.length === 0) {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = 'No remotes found';
+                    cloudNewRemote.appendChild(opt);
+                    return;
+                }
+                remotes.forEach((r) => {
+                    const opt = document.createElement('option');
+                    opt.value = r.name;
+                    opt.textContent = `${r.name} (${r.type || 'cloud'})`;
+                    cloudNewRemote.appendChild(opt);
+                });
+            } catch (e) {
+                cloudNewRemote.innerHTML = '<option value="">Error loading remotes</option>';
+            }
+        }
+
+        async function loadCloudDestinations() {
+            if (!cloudDestList) return;
+            try {
+                const res = await fetch('./api/cloud/destinations');
+                const data = await res.json();
+                const items = Array.isArray(data?.destinations) ? data.destinations : [];
+                cloudDestList.innerHTML = '';
+                if (items.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.className = 'empty-state';
+                    empty.textContent = 'No destinations configured yet. Use the Add tab.';
+                    cloudDestList.appendChild(empty);
+                    return;
+                }
+                items.forEach((d) => {
+                    const row = document.createElement('div');
+                    row.className = `dest-row ${d.enabled ? 'enabled' : ''}`;
+
+                    const info = document.createElement('div');
+                    info.className = 'dest-info';
+                    const nameEl = document.createElement('div');
+                    nameEl.className = 'dest-name';
+                    nameEl.textContent = d.name || 'Unnamed';
+                    const pathEl = document.createElement('div');
+                    pathEl.className = 'dest-path mono';
+                    pathEl.textContent = `${d.remote || ''}:${d.path || '/'}`;
+                    info.append(nameEl, pathEl);
+
+                    const actions = document.createElement('div');
+                    actions.className = 'dest-actions';
+
+                    const toggleBtn = document.createElement('button');
+                    toggleBtn.type = 'button';
+                    toggleBtn.className = `btn btn-sm ${d.enabled ? 'btn-accent' : ''}`;
+                    toggleBtn.textContent = d.enabled ? 'On' : 'Off';
+                    toggleBtn.addEventListener('click', async () => {
+                        toggleBtn.disabled = true;
+                        try {
+                            const putRes = await fetch(`./api/cloud/destinations/${encodeURIComponent(d.id)}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ enabled: !d.enabled })
+                            });
+                            if (!putRes.ok) throw new Error('Update failed');
+                            loadCloudDestinations();
+                        } catch (e) {
+                            showToast(`Toggle failed: ${e.message}`, 'error');
+                            toggleBtn.disabled = false;
+                        }
+                    });
+
+                    const testBtn = document.createElement('button');
+                    testBtn.type = 'button';
+                    testBtn.className = 'btn btn-sm';
+                    testBtn.textContent = 'Test';
+                    testBtn.addEventListener('click', async () => {
+                        testBtn.disabled = true;
+                        testBtn.textContent = 'Testing…';
+                        try {
+                            const tRes = await fetch('./api/cloud/test', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ remote: d.remote, path: d.path || '' })
+                            });
+                            const tData = await tRes.json();
+                            showToast(tData?.message || (tData?.success ? 'Connected' : 'Connection failed'), tData?.success ? 'success' : 'error');
+                        } catch (e) {
+                            showToast(`Test failed: ${e.message}`, 'error');
+                        } finally {
+                            testBtn.disabled = false;
+                            testBtn.textContent = 'Test';
+                        }
+                    });
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'btn btn-sm btn-danger';
+                    delBtn.textContent = 'Delete';
+                    delBtn.addEventListener('click', () => {
+                        armInlineConfirm(delBtn, 'Confirm?', async () => {
+                            delBtn.disabled = true;
+                            try {
+                                const delRes = await fetch(`./api/cloud/destinations/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
+                                if (!delRes.ok) throw new Error('Delete failed');
+                                showToast('Destination removed', 'success');
+                                loadCloudDestinations();
+                            } catch (e) {
+                                showToast(`Delete failed: ${e.message}`, 'error');
+                                delBtn.disabled = false;
+                            }
+                        });
+                    });
+
+                    actions.append(toggleBtn, testBtn, delBtn);
+                    row.append(info, actions);
+                    cloudDestList.appendChild(row);
+                });
+            } catch (e) {
+                cloudDestList.innerHTML = '<div class="empty-state" style="color:#fca5a5;">Error loading destinations</div>';
+            }
+        }
+
+        async function loadRcloneConfig() {
+            if (!rcloneConfText) return;
+            if (rcloneConfStatus) {
+                rcloneConfStatus.className = 'status-note';
+                rcloneConfStatus.textContent = 'Loading…';
+            }
+            try {
+                const res = await fetch('./api/cloud/rclone-config');
+                const data = await res.json();
+                rcloneConfText.value = data?.config || '';
+                rcloneConfigLoaded = true;
+                if (rcloneConfStatus) rcloneConfStatus.textContent = '';
+            } catch (e) {
+                if (rcloneConfStatus) {
+                    rcloneConfStatus.className = 'status-note err';
+                    rcloneConfStatus.textContent = 'Failed to load rclone.conf';
                 }
             }
+        }
 
-            if (saveConfBtn) {
-                saveConfBtn.addEventListener('click', async () => {
-                    try {
-                        saveConfBtn.disabled = true;
-                        saveConfBtn.innerText = 'SAVING...';
-                        const res = await fetch('./api/cloud/rclone-config', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ config: confText.value })
-                        });
-                        const data = await res.json();
-                        if (data.success) {
-                            if (confStatus) {
-                                confStatus.innerText = 'Saved & Remotes Updated!';
-                                setTimeout(() => confStatus.innerText = '', 3000);
-                            }
-                            await loadRemotes();
-                        } else {
-                            alert('Error: ' + (data.error || 'Failed to save config'));
-                        }
-                    } catch(e) {
-                        alert('Failed to save rclone config');
-                    } finally {
-                        saveConfBtn.disabled = false;
-                        saveConfBtn.innerText = 'SAVE RCLONE CONFIG';
-                    }
-                });
+        cloudOpenBtn?.addEventListener('click', () => openCloudDrawer('destinations'));
+        cloudCloseBtn?.addEventListener('click', closeCloudDrawer);
+        cloudBackdrop?.addEventListener('click', closeCloudDrawer);
+        cloudTabs.forEach((btn) => btn.addEventListener('click', () => switchCloudTab(btn.dataset.cloudTab)));
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeCloudDrawer();
+                themePanel?.classList.remove('open');
+                themeBtn?.setAttribute('aria-expanded', 'false');
             }
-            closeBtn.addEventListener('click', () => { panel.style.display = 'none'; });
-            panel.addEventListener('click', (e) => { if (e.target === panel) panel.style.display = 'none'; });
+        });
 
-            async function loadRemotes() {
-                try {
-                    const res = await fetch('./api/cloud/remotes');
-                    const data = await res.json();
-                    remoteSelect.innerHTML = '';
-                    (data.remotes || []).forEach(r => {
-                        const opt = document.createElement('option');
-                        opt.value = r.name;
-                        opt.textContent = `${r.name} (${r.type})`;
-                        remoteSelect.appendChild(opt);
-                    });
-                } catch(e) { remoteSelect.innerHTML = '<option>Error loading</option>'; }
+        cloudAddBtn?.addEventListener('click', async () => {
+            const name = cloudNewName?.value.trim() || '';
+            const remote = cloudNewRemote?.value || '';
+            const destPath = cloudNewPath?.value.trim() || '';
+            if (cloudAddError) cloudAddError.textContent = '';
+            if (!name) {
+                if (cloudAddError) cloudAddError.textContent = 'Display name is required.';
+                cloudNewName?.focus();
+                return;
             }
-
-            async function loadDestinations() {
-                try {
-                    const res = await fetch('./api/cloud/destinations');
-                    const data = await res.json();
-                    if (!data.destinations || !data.destinations.length) {
-                        list.innerHTML = '<div style="text-align:center; color:var(--text-dim); padding:20px; font-style:italic;">No destinations configured. Add one below.</div>';
-                        return;
-                    }
-                    list.innerHTML = '';
-                    data.destinations.forEach(d => {
-                        const row = document.createElement('div');
-                        row.style.cssText = `display:flex; align-items:center; gap:12px; padding:12px; margin-bottom:8px; background:rgba(0,0,0,0.2); border:1px solid ${d.enabled ? 'rgba(0,255,157,0.2)' : 'rgba(255,255,255,0.05)'}; border-radius:4px; border-left:3px solid ${d.enabled ? 'var(--neon-green)' : 'var(--text-dim)'}; transition:all 0.2s;`;
-
-                        const icon = document.createElement('span');
-                        icon.style.fontSize = '20px';
-                        icon.textContent = d.icon || '☁️';
-
-                        const info = document.createElement('div');
-                        info.style.flex = '1';
-                        const nameEl = document.createElement('div');
-                        nameEl.style.cssText = "font-family:'Inter',sans-serif; font-size:13px; font-weight:600;";
-                        nameEl.textContent = d.name;
-                        const pathEl = document.createElement('div');
-                        pathEl.style.cssText = "font-family:'Share Tech Mono',monospace; font-size:10px; color:var(--text-dim);";
-                        pathEl.textContent = `${d.remote}:${d.path || '/'}`;
-                        info.append(nameEl, pathEl);
-
-                        const toggleBtn = document.createElement('button');
-                        toggleBtn.style.cssText = `background:${d.enabled ? 'rgba(0,255,157,0.15)' : 'rgba(255,255,255,0.05)'}; border:1px solid ${d.enabled ? 'var(--neon-green)' : 'rgba(255,255,255,0.1)'}; color:${d.enabled ? 'var(--neon-green)' : 'var(--text-dim)'}; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;`;
-                        toggleBtn.textContent = d.enabled ? '● ON' : '○ OFF';
-                        toggleBtn.addEventListener('click', () => window.toggleCloudDest(d.id, !d.enabled));
-
-                        const testBtn = document.createElement('button');
-                        testBtn.style.cssText = "background:rgba(0,243,255,0.1); border:1px solid rgba(0,243,255,0.3); color:var(--neon-blue); padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;";
-                        testBtn.textContent = 'TEST';
-                        testBtn.addEventListener('click', () => window.testCloudDest(d.remote, d.path || ''));
-
-                        const delBtn = document.createElement('button');
-                        delBtn.style.cssText = "background:rgba(255,0,85,0.1); border:1px solid rgba(255,0,85,0.3); color:#ff0055; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:10px; font-family:'Share Tech Mono',monospace;";
-                        delBtn.textContent = '✕';
-                        delBtn.addEventListener('click', () => window.deleteCloudDest(d.id));
-
-                        row.append(icon, info, toggleBtn, testBtn, delBtn);
-                        list.appendChild(row);
-                    });
-                } catch(e) { list.innerHTML = '<div style="color:#ff0055;">Error loading destinations</div>'; }
+            if (!remote) {
+                if (cloudAddError) cloudAddError.textContent = 'Select an rclone remote.';
+                return;
             }
-
-            addBtn.addEventListener('click', async () => {
-                const name = document.getElementById('cloudNewName').value.trim();
-                const remote = remoteSelect.value;
-                const path = document.getElementById('cloudNewPath').value.trim();
-                if (!name) return alert('Name is required');
-                try {
-                    await fetch('./api/cloud/destinations', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name, remote, path })
-                    });
-                    document.getElementById('cloudNewName').value = '';
-                    document.getElementById('cloudNewPath').value = '';
-                    loadDestinations();
-                } catch(e) { alert('Failed to add destination'); }
-            });
-
-            window.toggleCloudDest = async (id, enabled) => {
-                await fetch(`./api/cloud/destinations/${id}`, {
-                    method: 'PUT',
+            cloudAddBtn.disabled = true;
+            cloudAddBtn.textContent = 'Adding…';
+            try {
+                const res = await fetch('./api/cloud/destinations', {
+                    method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ enabled })
+                    body: JSON.stringify({ name, remote, path: destPath })
                 });
-                loadDestinations();
-            };
+                const data = await res.json();
+                if (!res.ok || data?.error) {
+                    if (cloudAddError) cloudAddError.textContent = data?.error || 'Failed to add destination.';
+                    showToast(data?.error || 'Failed to add destination', 'error');
+                    return;
+                }
+                if (cloudNewName) cloudNewName.value = '';
+                if (cloudNewPath) cloudNewPath.value = '';
+                showToast(`Added "${name}"`, 'success');
+                switchCloudTab('destinations');
+                loadCloudDestinations();
+            } catch (e) {
+                showToast(`Failed to add destination: ${e.message}`, 'error');
+            } finally {
+                cloudAddBtn.disabled = false;
+                cloudAddBtn.textContent = 'Add Destination';
+            }
+        });
 
-            window.deleteCloudDest = async (id) => {
-                if (!confirm('Remove this cloud destination?')) return;
-                await fetch(`./api/cloud/destinations/${id}`, { method: 'DELETE' });
-                loadDestinations();
-            };
-
-            window.testCloudDest = async (remote, path) => {
-                try {
-                    const res = await fetch('./api/cloud/test', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ remote, path })
-                    });
-                    const data = await res.json();
-                    alert(data.success ? '✅ ' + data.message : '❌ ' + data.message);
-                } catch(e) { alert('❌ Test failed: ' + e.message); }
-            };
-        })();
+        saveRcloneConfBtn?.addEventListener('click', async () => {
+            if (!rcloneConfText) return;
+            saveRcloneConfBtn.disabled = true;
+            saveRcloneConfBtn.textContent = 'Saving…';
+            if (rcloneConfStatus) {
+                rcloneConfStatus.className = 'status-note';
+                rcloneConfStatus.textContent = '';
+            }
+            try {
+                const res = await fetch('./api/cloud/rclone-config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ config: rcloneConfText.value })
+                });
+                const data = await res.json();
+                if (res.ok && data?.success) {
+                    if (rcloneConfStatus) {
+                        rcloneConfStatus.className = 'status-note ok';
+                        rcloneConfStatus.textContent = 'Saved and remotes refreshed.';
+                    }
+                    showToast('rclone.conf saved', 'success');
+                    await loadCloudRemotes();
+                } else {
+                    const msg = data?.error || 'Failed to save config';
+                    if (rcloneConfStatus) {
+                        rcloneConfStatus.className = 'status-note err';
+                        rcloneConfStatus.textContent = msg;
+                    }
+                    showToast(msg, 'error');
+                }
+            } catch (e) {
+                if (rcloneConfStatus) {
+                    rcloneConfStatus.className = 'status-note err';
+                    rcloneConfStatus.textContent = `Save failed: ${e.message}`;
+                }
+                showToast('Failed to save rclone.conf', 'error');
+            } finally {
+                saveRcloneConfBtn.disabled = false;
+                saveRcloneConfBtn.textContent = 'Save Config';
+            }
+        });
     </script>
 </body>
-
 </html>
