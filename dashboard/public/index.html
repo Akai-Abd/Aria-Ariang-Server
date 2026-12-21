@@ -1215,7 +1215,7 @@
             }
         }
 
-        @media (max-width: 860px) and (min-width: 641px) {
+        @media (max-width: 960px) and (min-width: 641px) {
             .header-actions {
                 flex: 1 0 100%;
                 justify-content: flex-start;
@@ -1232,13 +1232,13 @@
         @media (max-width: 768px) {
             .theme-popover {
                 position: fixed;
-                left: 12px;
-                right: 12px;
+                left: max(12px, env(safe-area-inset-left));
+                right: max(12px, env(safe-area-inset-right));
                 top: auto;
-                bottom: calc(12px + env(safe-area-inset-bottom));
+                bottom: max(12px, env(safe-area-inset-bottom));
                 width: auto;
                 max-width: none;
-                z-index: 120;
+                z-index: 40;
             }
             .input, .select, .textarea {
                 font-size: 16px;
@@ -1317,7 +1317,7 @@
             }
             .chart-stage {
                 height: 168px;
-                grid-template-columns: 54px minmax(0, 1fr);
+                grid-template-columns: minmax(46px, max-content) minmax(0, 1fr);
                 padding: 8px 8px 6px;
                 gap: 4px 6px;
             }
@@ -2101,6 +2101,9 @@
                     renderHoverOverlays();
                 }
             });
+            window.addEventListener('resize', () => {
+                if (hoverIndex !== null) renderHoverOverlays();
+            });
         }
 
         document.querySelectorAll('[data-chart-mode]').forEach((btn) => {
@@ -2511,7 +2514,7 @@
                 btnCleanup.disabled = true;
                 btnCleanup.textContent = 'Cleaning…';
                 try {
-                    const res = await fetch('./api/tracker-cleanup');
+                    const res = await fetch('./api/tracker-cleanup', { method: 'POST' });
                     const { ok, status, data } = await readJsonSafe(res);
                     if (!ok || data?.success === false) {
                         showToast(data?.error || `Cleanup failed (HTTP ${status})`, 'error');
@@ -2564,6 +2567,10 @@
         }
 
         function openCloudDrawer(tab = 'destinations') {
+            if (themePanel) {
+                themePanel.classList.remove('open');
+                themeBtn?.setAttribute('aria-expanded', 'false');
+            }
             cloudDrawer?.classList.add('open');
             cloudDrawer?.setAttribute('aria-hidden', 'false');
             cloudBackdrop?.classList.add('open');

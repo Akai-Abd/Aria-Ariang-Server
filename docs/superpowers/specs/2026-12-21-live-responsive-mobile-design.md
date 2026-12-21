@@ -61,13 +61,13 @@ Small, focused single-file change. CSS responsive refinements plus minimal vanil
   - Header keeps a tidy two-row flow when wrapped.
 - **Mobile (`≤640px`):**
   - **Header:** Using `display: contents` on `.header-actions` (zero DOM changes): Row 1 = Brand (left) + Connection pill (right); Row 2 = `.service-group` as a single non-wrapping horizontally scrollable strip (`overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch`); Row 3 = `Cloud` + `Theme` as an even two-button bar that fits cleanly down to `320px`.
-  - **Theme popover:** Viewport-safe anchored panel (`position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto;`) on `≤640px` so it can never clip off-screen regardless of button position.
+  - **Theme popover:** Viewport-safe anchored panel (`position: fixed; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: auto;`) on `≤768px` and left-aligned wrapped-header fallback at `641px–960px` so it can never clip off-screen regardless of button position; opening `#cloudDrawer` closes `#themePanel`.
   - **Vitals:** Network Load full width (2-col span) above a compact **2×2 grid** for Host, CPU, Memory, Disk; `.vital-label` allows `flex-wrap: wrap` with compact gaps; `.vital-kpi` scales to `18px–19px` so speeds never overflow.
-  - **Chart:** `.chart-stage` height `168px`, Y-axis column `46px`, `touch-action: pan-y`.
+  - **Chart:** `.chart-stage` height `168px`, Y-axis column `minmax(46px, max-content)`, `touch-action: pan-y`.
   - **Logs:** `.log-toolbar` stacks filter segmented group on row 1 (`width: 100%`, equal flex buttons) and `Pause`/`Copy`/`Clear` evenly on row 2; `.log-divider` hidden; `.log-box` height `210px`, `font-size: 11px`, `overscroll-behavior: contain`, `overflow-wrap: anywhere` on `.log-line`.
   - **Operations:** `.task-name` gets `flex: 1; min-width: 0;`, `.task-meta` gets `gap: 8px; flex-wrap: wrap;`. `.tracker-actions` stays 2-column down to `340px`.
   - **Cloud drawer:** `width: 100vw; height: 100dvh; border-left: none;`, safe-area padding on header/body, scrollable `.drawer-tabs`, stacked `.dest-row` (info full-width above right-aligned actions), `textarea` height `clamp(180px, 42dvh, 320px)`.
-  - **Toasts:** Full-width bottom-pinned (`left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); max-width: none;`).
+  - **Toasts:** Full-width bottom-pinned (`left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); max-width: none;`).
 - **Ultra-Narrow (`≤340px`):** `.vitals-grid` and `.tracker-actions` collapse to 1 column; tighter card padding (`11px 12px`) and `.net-pair` gap reduction (`10px`) / stacking if needed.
 - **Short / Landscape Phones (`max-height: 520px`):** Compact `body` padding, `.chart-stage` height `140px`, `.log-box` height `160px`, drawer header/tabs tightened.
 - **Touch / Coarse Pointer (`@media (pointer: coarse)` and `≤768px` forms):**
@@ -75,7 +75,7 @@ Small, focused single-file change. CSS responsive refinements plus minimal vanil
   - `.input, .select, .textarea` use `font-size: 16px` to prevent iOS auto-zoom.
 - **JS Hardening:**
   - Chart: add `pointerdown`, `pointermove`, `pointerup`/`pointercancel` support alongside mouse hover, plus outside-click/tap dismissal so mobile users can tap/scrub points without blocking vertical scroll. Clamp `#trafficTooltip` horizontally inside `#chartPlot` using measured `offsetWidth` vs `plot.clientWidth` so it never overflows on narrow screens.
-  - Drawer: toggle `document.body.classList.toggle('drawer-open', ...)` (`body.drawer-open { overflow: hidden; }`) when opening/closing the Cloud drawer, and ensure `Escape` / backdrop close clears it too.
+  - Drawer: toggle `drawer-open` on both `document.documentElement` and `document.body` (`html.drawer-open, body.drawer-open { overflow: hidden; }`) when opening/closing the Cloud drawer, and ensure `Escape` / backdrop close clears it too.
 
 ## Left to the Builder
 - Exact micro-spacing, font-size clamps, and `theme-popover` transition/backdrop polish on mobile.

@@ -4,6 +4,7 @@
 
 # Project directory (dynamic resolution)
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FAILED=0
 
 # --- Colors & Styles ---
 BOLD='\033[1m'
@@ -86,16 +87,23 @@ printf "] ${BOLD}%s${RESET}\n" "$PCT"
 echo -e "\n${BLUE}${ICON_DOCKER}  CONTAINER STATUS${RESET}"
 echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
 printf "   ${BOLD}%-15s %-30s %-10s${RESET}\n" "SERVICE" "STATUS" "UPTIME"
-docker ps --format "{{.Names}}|{{.Status}}" | while IFS='|' read -r NAME STATUS; do
-    if [[ "$STATUS" == *"Up"* ]]; then
-        STATE="${GREEN}● Online${RESET}"
-        UPTIME=$(echo "$STATUS" | sed 's/Up //;s/ (.*)//')
-    else
-        STATE="${RED}● Offline${RESET}"
-        UPTIME="-"
-    fi
-    printf "   %-15s %-40b %-10s\n" "$NAME" "$STATE" "$UPTIME"
-done
+if DOCKER_OUT=$(docker ps --format "{{.Names}}|{{.Status}}" 2>&1); then
+    while IFS='|' read -r NAME STATUS; do
+        [ -z "$NAME" ] && continue
+        if [[ "$STATUS" == *"Up"* ]]; then
+            STATE="${GREEN}● Online${RESET}"
+            UPTIME=$(echo "$STATUS" | sed 's/Up //;s/ (.*)//')
+        else
+            STATE="${RED}● Offline${RESET}"
+            UPTIME="-"
+            FAILED=1
+        fi
+        printf "   %-15s %-40b %-10s\n" "$NAME" "$STATE" "$UPTIME"
+    done <<< "$DOCKER_OUT"
+else
+    echo -e "   ${RED}${ICON_X}  Docker unreachable: ${DOCKER_OUT}${RESET}"
+    FAILED=1
+fi
 
 # --- 4. CLOUD TRANSFER ---
 echo -e "\n${CYAN}${ICON_CLOUD}  TRANSFER QUEUE${RESET}"
@@ -108,6 +116,7 @@ else
     STATS=$(docker exec rclone rclone rc core/stats --rc-user="$RCLONE_USER" --rc-pass="$RCLONE_PASS" 2>/dev/null || true)
     if [ -z "$STATS" ]; then
         echo -e "   ${RED}Unable to fetch stats (Rclone API unreachable)${RESET}"
+        FAILED=1
     else
         TRANSFERS=$(echo "$STATS" | jq '.transferring | length')
         SPEED_BPS=$(echo "$STATS" | jq -r '.speed // 0')
@@ -154,6 +163,7 @@ else
         echo -e "   ${RED}${ICON_WARN}  Connection Failed (${CLOUD_REMOTE}:)${RESET}"
         echo -e "   ${GRAY}Error Log: $(cat "$ERR_LOG")${RESET}"
         rm -f "$ERR_LOG"
+        FAILED=1
     fi
 fi
 
@@ -173,3 +183,4 @@ else
 fi
 
 echo -e "\n"
+exit "$FAILED"

@@ -2,7 +2,7 @@
 
 A lightweight, **Precision Obsidian** real-time monitoring dashboard and management interface for **Aria2** and **Rclone**, built with Node.js, Express, and Socket.IO (single self-contained `public/index.html`, zero frontend build step).
 
-Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) stack (`v1.2.0`).
+Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) stack (`v1.2.1`).
 
 ---
 
@@ -12,10 +12,10 @@ Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server)
 - **Vitals Strip**: Live network Down/Up speeds, Host OS & hostname, CPU load %, memory usage, and disk free/total with loading skeletons until the first Socket.IO payload arrives.
 - **Active Operations**: Grouped Aria2 downloads and Rclone uploads with progress bars (including indeterminate state when `progress === -1`).
 - **Upload Log Stream**: Live Socket.IO tail with `All` / `Info` / `Warn` / `Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear.
-- **Tracker Health Engine**: Loaded vs. stable tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`GET ./api/tracker-cleanup`).
+- **Tracker Health Engine**: Loaded vs. stable tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`POST ./api/tracker-cleanup`).
 - **Tabbed Cloud Slide-Over Drawer**: Manage **Destinations** (toggle ON/OFF, Test, inline Delete), **Add** targets, and edit **`rclone.conf`** live.
 - **4 Obsidian Accent Themes**: Persisted in `localStorage` under `nexly-theme` (Sky/Amber default, Violet/Rose, Emerald/Cyan, Indigo/Sky).
-- **Non-Blocking UX & Safety**: Toast notifications and inline confirmations (no `alert()`/`confirm()`), responsive mobile layout, `prefers-reduced-motion` support, and HTML escaping on dynamic content.
+- **Non-Blocking UX & Safety**: Toast notifications and inline confirmations (no `alert()`/`confirm()`), multi-resolution responsive layout (`320px`–`1920px+`, touch chart inspect, safe-area insets, drawer scroll lock), `prefers-reduced-motion` support, and HTML escaping on dynamic content.
 
 ---
 

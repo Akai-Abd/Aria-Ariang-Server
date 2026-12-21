@@ -6,7 +6,7 @@
 
 ### **Self-Hosted Download Station with Multi-Cloud Sync**
 
-[![Release](https://img.shields.io/badge/Release-v1.2.0-22c55e?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.2.0)
+[![Release](https://img.shields.io/badge/Release-v1.2.1-22c55e?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.2.1)
 [![MIT License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-Images-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/u/baba2580)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
@@ -319,7 +319,7 @@ docker compose -f docker-compose.yml up -d --remove-orphans
 
 Downloads, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser.db` live on local bind mounts and are preserved across updates.
 
-To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.2.0`).
+To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.2.1`).
 
 ---
 
@@ -349,10 +349,10 @@ Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `d
 - **Header bar:** service status links (`Aria2`, `Rclone`, `FileBrowser`, `Portainer`), `Cloud` drawer trigger, `Theme` switcher (4 Obsidian accent presets persisted in `localStorage` under `nexly-theme`), and live connection badge (`Live · 2s` / `Reconnecting…` / `Offline`).
 - **Vitals strip:** Network throughput (Down/Up MB/s), Host (OS + hostname), CPU load %, Memory usage, and Disk free/total.
 - **Real-Time Traffic chart:** Dual-series SVG chart with `Area`/`Bars` toggle, `60s`/`120s` history window, Peak/Avg readout, auto-scaled Y-axis, and hover tooltip.
-- **Active Operations & Tracker Health:** Grouped Aria2 downloads and Rclone uploads (with indeterminate progress support), plus Loaded/Stable tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`GET ./api/tracker-cleanup`).
+- **Active Operations & Tracker Health:** Grouped Aria2 downloads and Rclone uploads (with indeterminate progress support), plus Loaded/Stable tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`POST ./api/tracker-cleanup`).
 - **Upload Log Stream:** Real-time Socket.IO tail with `All`/`Info`/`Warn`/`Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear (`DELETE ./api/logs`).
 - **Cloud Slide-Over Drawer:** Tabbed interface for **Destinations** (toggle ON/OFF, Test, inline Delete), **Add**, and **rclone.conf** live editor.
-- **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, responsive mobile layout, and `prefers-reduced-motion` support.
+- **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, multi-resolution responsive layout (`320px`–`1920px+` hardened in `v1.2.1` with touch chart inspect, safe-area insets, and drawer scroll lock), and `prefers-reduced-motion` support.
 - **Tracker data source:** Fetches stable working trackers from `https://newtrackon.com/api/stable` (cached 5 minutes; `?refresh=true` bypasses cache).
 - **Safe `rclone.conf` editing:** Validates `[remote]` INI headers, creates `rclone.conf.bak`, and writes atomically with mode `0600`.
 - **Docker runtime:** Built on `node:22-alpine` (`USER node`), overridden to `${PUID}:${PGID}` in Compose, with `CORS_ORIGIN=false` by default and `GET /api/health` for healthchecks.
@@ -366,7 +366,7 @@ Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `d
 | `GET /api/top-trackers` | Top recommended BitTorrent trackers |
 | `POST /api/add-trackers` | Append tracker URLs to a download (`gid`, `trackerUrls`) |
 | `POST /api/enhance-all` | Enhance active downloads with top trackers |
-| `GET /api/tracker-cleanup` | Remove dead trackers from active tasks |
+| `POST /api/tracker-cleanup` | Remove dead trackers from active tasks |
 | `GET /api/tracker-health` | NewTrackon working tracker list (`?refresh=true`) |
 | `GET /api/cloud/destinations` | List configured cloud destinations |
 | `POST /api/cloud/destinations` | Add destination (`name`, `remote`, `path`, `icon`) |

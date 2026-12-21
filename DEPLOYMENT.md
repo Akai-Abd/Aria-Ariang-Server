@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> **Goal**: Get Aria-AriaNg Server (`v1.2.0`) running on a Linux VPS with Cloudflare Origin CA, Access auth, and Authenticated Origin Pulls (mTLS).
+> **Goal**: Get Aria-AriaNg Server (`v1.2.1`) running on a Linux VPS with Cloudflare Origin CA, Access auth, and Authenticated Origin Pulls (mTLS).
 > Follow the **Automated Quick Deploy** (1 command) or the step-by-step guide below.
 
 ---

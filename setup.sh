@@ -149,7 +149,6 @@ chmod 644 .htpasswd cloud-destinations.json
 [ -f "rclone/rclone.conf" ] && chmod 600 rclone/rclone.conf
 [ -f "aria2/aria2.conf" ] && chmod 600 aria2/aria2.conf
 [ -f "certs/aria2.key" ] && chmod 600 certs/aria2.key
-chmod 644 cloud-destinations.json
 
 echo "✅ [6/6] Pre-flight initialization complete!"
 echo "You can now run: docker compose -f docker-compose.yml pull && docker compose -f docker-compose.yml up -d --remove-orphans"

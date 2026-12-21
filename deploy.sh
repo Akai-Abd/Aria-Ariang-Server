@@ -18,7 +18,7 @@ echo "========================================================"
 # --- 1. System packages ---
 echo "📦 [1/5] Updating packages and installing prerequisites..."
 sudo apt update -qq
-sudo apt install -y -qq git curl apache2-utils iptables-persistent 2>/dev/null || sudo apt install -y git curl apache2-utils
+sudo apt install -y -qq git curl jq apache2-utils iptables-persistent 2>/dev/null || sudo apt install -y git curl jq apache2-utils
 
 # --- 2. Firewall configuration ---
 echo "🛡️ [2/5] Configuring firewall (Opening ports 80 & 443)..."

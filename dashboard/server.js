@@ -5,6 +5,7 @@ const axios = require('axios');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
 const ALLOWED_ORIGIN = process.env.CORS_ORIGIN || false;
@@ -33,11 +34,38 @@ if (missingVars.length > 0) {
 
 const LOG_FILE = process.env.LOG_FILE || (fs.existsSync('/logs/upload.log') ? '/logs/upload.log' : './aria2/upload.log');
 const CLOUD_DEST_FILE = process.env.CLOUD_DEST_FILE || '/config/cloud-destinations.json';
+const RCLONE_CONF_FILE = process.env.RCLONE_CONF_FILE || '/config/rclone/rclone.conf';
 const DISK_PATH = process.env.DISK_PATH || (fs.existsSync('/data') ? '/data' : '/logs');
 
-console.log(`Starting Dashboard...`);
-console.log(`Aria2: ${ARIA2_URL}`);
-console.log(`Rclone: ${RCLONE_URL}`);
+function formatSizeMb(bytes) {
+    const num = Number(bytes);
+    const safeBytes = Number.isFinite(num) && num >= 0 ? num : 0;
+    return (safeBytes / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function atomicWriteFile(filePath, content, mode) {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const tmpFile = `${filePath}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    fs.writeFileSync(tmpFile, content, mode !== undefined ? { encoding: 'utf8', mode } : 'utf8');
+    fs.renameSync(tmpFile, filePath);
+}
+
+function validateRcloneConfig(config) {
+    if (typeof config !== 'string') return 'config must be string';
+    const trimmed = config.trim();
+    if (trimmed.length === 0) return 'Invalid rclone.conf: config cannot be empty';
+    if (!/^\s*\[[A-Za-z0-9_.-]+\]\s*$/m.test(trimmed)) {
+        return 'Invalid rclone.conf: must contain at least one [remote] section header';
+    }
+    return null;
+}
+
+if (require.main === module) {
+    console.log(`Starting Dashboard...`);
+    console.log(`Aria2: ${ARIA2_URL}`);
+    console.log(`Rclone: ${RCLONE_URL}`);
+}
 
 // ponytail: in-memory / sync read of recent upload logs (upload.log is auto-rotated at 1MB, <1ms read)
 function getRecentLogs(count = 50) {
@@ -56,29 +84,31 @@ function getRecentLogs(count = 50) {
 }
 
 let lastLogSize = 0;
-try {
-    if (fs.existsSync(LOG_FILE)) lastLogSize = fs.statSync(LOG_FILE).size;
-} catch (e) { }
+function startLogWatcher() {
+    try {
+        if (fs.existsSync(LOG_FILE)) lastLogSize = fs.statSync(LOG_FILE).size;
+    } catch (e) { }
 
-console.log(`Watching log file: ${LOG_FILE} (initial size: ${lastLogSize})`);
-fs.watchFile(LOG_FILE, { interval: 1000 }, (curr) => {
-    if (curr.size > lastLogSize) {
-        const stream = fs.createReadStream(LOG_FILE, { start: lastLogSize, end: curr.size - 1, encoding: 'utf8' });
-        let buffer = '';
-        stream.on('data', chunk => { buffer += chunk; });
-        stream.on('error', err => console.error('[LOGS] Stream read error:', err.message));
-        stream.on('end', () => {
-            const lines = buffer.split('\n')
-                .map(l => l.replace(/(?:\x1b|\\e)\[[0-9;]*[a-zA-Z]/g, '').trim())
-                .filter(Boolean);
-            lines.forEach(line => io.emit('log', line));
-        });
-        lastLogSize = curr.size;
-    } else if (curr.size < lastLogSize) {
-        // File truncated (copytruncate rotation or manual clear)
-        lastLogSize = curr.size;
-    }
-});
+    console.log(`Watching log file: ${LOG_FILE} (initial size: ${lastLogSize})`);
+    fs.watchFile(LOG_FILE, { interval: 1000 }, (curr) => {
+        if (curr.size > lastLogSize) {
+            const stream = fs.createReadStream(LOG_FILE, { start: lastLogSize, end: curr.size - 1, encoding: 'utf8' });
+            let buffer = '';
+            stream.on('data', chunk => { buffer += chunk; });
+            stream.on('error', err => console.error('[LOGS] Stream read error:', err.message));
+            stream.on('end', () => {
+                const lines = buffer.split('\n')
+                    .map(l => l.replace(/(?:\x1b|\\e)\[[0-9;]*[a-zA-Z]/g, '').trim())
+                    .filter(Boolean);
+                lines.forEach(line => io.emit('log', line));
+            });
+            lastLogSize = curr.size;
+        } else if (curr.size < lastLogSize) {
+            // File truncated (copytruncate rotation or manual clear)
+            lastLogSize = curr.size;
+        }
+    });
+}
 
 async function callAria2(method, params = []) {
     try {
@@ -288,8 +318,8 @@ async function fetchStats() {
             stats.activeTransfers.downloads.push({
                 name: name,
                 progress: (parseInt(task.completedLength) / parseInt(task.totalLength)) * 100 || 0,
-                speed: parseInt(task.downloadSpeed),
-                size: (parseInt(task.totalLength) / 1024 / 1024).toFixed(1) + ' MB'
+                speed: parseInt(task.downloadSpeed) || 0,
+                size: formatSizeMb(task.totalLength)
             });
         });
     }
@@ -313,41 +343,17 @@ async function fetchStats() {
     // Rclone Logic
     const rcloneStats = await callRclone('core/stats');
 
-    if (rcloneStats) {
-        const globalSpeed = rcloneStats.speed || 0;
-        let explicitTransfersFound = false;
-
-        if (rcloneStats.transferring && rcloneStats.transferring.length > 0) {
-            rcloneStats.transferring.forEach(transfer => {
-                const Speed = transfer.speed || transfer.speedAvg || 0;
-                if (Speed > 0) explicitTransfersFound = true;
-                stats.network.up += Speed;
-                stats.activeTransfers.uploads.push({
-                    name: transfer.name,
-                    progress: transfer.percentage || 0,
-                    speed: Speed,
-                    size: (transfer.size / 1024 / 1024).toFixed(1) + ' MB'
-                });
+    if (rcloneStats && Array.isArray(rcloneStats.transferring) && rcloneStats.transferring.length > 0) {
+        rcloneStats.transferring.forEach(transfer => {
+            const speed = transfer.speed || transfer.speedAvg || 0;
+            stats.network.up += speed;
+            stats.activeTransfers.uploads.push({
+                name: transfer.name,
+                progress: transfer.percentage || 0,
+                speed,
+                size: formatSizeMb(transfer.size)
             });
-        }
-
-        // Fallback: REMOVED. 
-        // Since we disabled stats-reset, globalSpeed persists as average speed. 
-        // We cannot trust it to indicate ACTIVE transfer if 'transferring' list is empty.
-        /*
-        if (!explicitTransfersFound) {
-            if (globalSpeed > 0) {
-                if (global.ticks % 5 === 0) console.log(`[DEBUG] Using Global Speed (Fallback): ${globalSpeed}`);
-                stats.network.up += globalSpeed;
-                stats.activeTransfers.uploads.push({
-                    name: 'System Upload',
-                    progress: -1, // Indeterminate
-                    speed: globalSpeed,
-                    size: 'N/A'
-                });
-            }
-        }
-        */
+        });
     }
 
 
@@ -382,42 +388,18 @@ async function getWorkingTrackers() {
     }
 }
 
-async function getTrackerHealth() {
-    const workingTrackers = await getWorkingTrackers();
-    const healthMap = { working: [], dead: [], unknown: [] };
-
-    try {
-        const active = await callAria2('tellActive', [['gid']]);
-        if (!active || !active.result) return healthMap;
-
-        for (const download of active.result) {
-            const opts = await callAria2('getOption', [download.gid]);
-            if (!opts || !opts.result || !opts.result['bt-tracker']) continue;
-
-            const trackers = opts.result['bt-tracker'].split(',').filter(t => t.trim() !== '');
-
-            trackers.forEach(tracker => {
-                const isWorking = workingTrackers.some(wt => tracker.includes(wt) || wt.includes(tracker));
-
-                if (isWorking) {
-                    if (!healthMap.working.includes(tracker)) healthMap.working.push(tracker);
-                } else {
-                    if (!healthMap.dead.includes(tracker)) healthMap.dead.push(tracker);
-                }
-            });
-        }
-
-        console.log(`[TRACKER HEALTH] Working: ${healthMap.working.length}, Dead: ${healthMap.dead.length}`);
-    } catch (error) {
-        console.error(`[TRACKER] Health check failed: ${error.message}`);
+function filterDeadTrackers(currentTrackers, workingTrackers) {
+    if (!Array.isArray(workingTrackers) || workingTrackers.length === 0) {
+        return currentTrackers;
     }
-
-    return healthMap;
+    return currentTrackers.filter(tracker =>
+        workingTrackers.some(wt => tracker.includes(wt) || wt.includes(tracker))
+    );
 }
 
 async function cleanupDeadTrackers(gid = null) {
-    const health = await getTrackerHealth();
-    const workingSet = new Set(health.working);
+    const workingTrackers = await getWorkingTrackers();
+    if (workingTrackers.length === 0) return 0;
     let totalRemoved = 0;
 
     try {
@@ -430,11 +412,7 @@ async function cleanupDeadTrackers(gid = null) {
             if (!opts || !opts.result || !opts.result['bt-tracker']) continue;
 
             const currentTrackers = opts.result['bt-tracker'].split(',').filter(t => t.trim() !== '');
-            const cleanTrackers = currentTrackers.filter(tracker => {
-                return workingSet.size === 0 || Array.from(workingSet).some(wt =>
-                    tracker.includes(wt) || wt.includes(tracker)
-                );
-            });
+            const cleanTrackers = filterDeadTrackers(currentTrackers, workingTrackers);
 
             if (cleanTrackers.length < currentTrackers.length) {
                 const removed = currentTrackers.length - cleanTrackers.length;
@@ -542,7 +520,7 @@ app.get('/api/top-trackers', async (req, res) => {
 });
 
 // API endpoint for adding trackers to downloads
-app.post('/api/add-trackers', express.json(), async (req, res) => {
+app.post('/api/add-trackers', async (req, res) => {
     const { gid, trackerUrls } = req.body;
 
     if (!trackerUrls || !Array.isArray(trackerUrls)) {
@@ -571,7 +549,7 @@ app.post('/api/enhance-all', async (req, res) => {
 });
 
 // API endpoint for manual tracker cleanup
-app.get('/api/tracker-cleanup', async (req, res) => {
+app.post('/api/tracker-cleanup', async (req, res) => {
     const removed = await cleanupDeadTrackers();
     res.json({ success: true, removed });
 });
@@ -624,7 +602,7 @@ function readCloudDestinations() {
 }
 
 function writeCloudDestinations(data) {
-    fs.writeFileSync(CLOUD_DEST_FILE, JSON.stringify(data, null, 2));
+    atomicWriteFile(CLOUD_DEST_FILE, JSON.stringify(data, null, 2), 0o644);
 }
 
 // List all configured cloud destinations
@@ -634,13 +612,28 @@ app.get('/api/cloud/destinations', (req, res) => {
 
 // Add a new cloud destination
 app.post('/api/cloud/destinations', (req, res) => {
-    const { name, remote, path, icon } = req.body;
-    if (!name || !remote) {
-        return res.status(400).json({ error: 'name and remote are required' });
+    const { name, remote, path: destPath, icon } = req.body || {};
+    if (typeof name !== 'string' || !name.trim() || typeof remote !== 'string' || !remote.trim()) {
+        return res.status(400).json({ error: 'name and remote must be non-empty strings' });
     }
+    if (destPath !== undefined && typeof destPath !== 'string') {
+        return res.status(400).json({ error: 'path must be a string' });
+    }
+    if (icon !== undefined && typeof icon !== 'string') {
+        return res.status(400).json({ error: 'icon must be a string' });
+    }
+    const cleanName = name.trim();
+    const cleanRemote = remote.trim();
     const data = readCloudDestinations();
-    const id = name.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Date.now().toString(36);
-    data.destinations.push({ id, name, remote, path: path || '', enabled: true, icon: icon || '☁️' });
+    const id = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Date.now().toString(36);
+    data.destinations.push({
+        id,
+        name: cleanName,
+        remote: cleanRemote,
+        path: destPath || '',
+        enabled: true,
+        icon: icon || '☁️'
+    });
     writeCloudDestinations(data);
     res.json({ success: true, id });
 });
@@ -673,8 +666,6 @@ app.delete('/api/cloud/destinations/:id', (req, res) => {
     writeCloudDestinations(data);
     res.json({ success: true });
 });
-
-const RCLONE_CONF_FILE = '/config/rclone/rclone.conf';
 
 function parseRcloneConfRemotes() {
     try {
@@ -711,23 +702,22 @@ app.get('/api/cloud/rclone-config', (req, res) => {
     }
 });
 
-// Update raw rclone.conf content (validated INI structure, backup, atomic rename)
+// Update raw rclone.conf content (validated non-empty INI structure, backup, atomic rename)
 app.post('/api/cloud/rclone-config', (req, res) => {
     try {
-        const { config } = req.body;
-        if (typeof config !== 'string') return res.status(400).json({ error: 'config must be string' });
-        const trimmed = config.trim();
-        if (trimmed.length > 0 && !/^\s*\[[A-Za-z0-9_.-]+\]\s*$/m.test(trimmed)) {
-            return res.status(400).json({ error: 'Invalid rclone.conf: must contain at least one [remote] section header' });
+        const { config } = req.body || {};
+        const validationError = validateRcloneConfig(config);
+        if (validationError) {
+            return res.status(400).json({ error: validationError });
         }
         const dir = path.dirname(RCLONE_CONF_FILE);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         if (fs.existsSync(RCLONE_CONF_FILE)) {
-            fs.copyFileSync(RCLONE_CONF_FILE, `${RCLONE_CONF_FILE}.bak`);
+            const bakFile = `${RCLONE_CONF_FILE}.bak`;
+            fs.copyFileSync(RCLONE_CONF_FILE, bakFile);
+            fs.chmodSync(bakFile, 0o600);
         }
-        const tmpFile = `${RCLONE_CONF_FILE}.tmp-${process.pid}`;
-        fs.writeFileSync(tmpFile, config, { encoding: 'utf8', mode: 0o600 });
-        fs.renameSync(tmpFile, RCLONE_CONF_FILE);
+        atomicWriteFile(RCLONE_CONF_FILE, config, 0o600);
         res.json({ success: true });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -755,8 +745,15 @@ app.get('/api/cloud/remotes', async (req, res) => {
 
 // Test a cloud destination by listing its root
 app.post('/api/cloud/test', async (req, res) => {
-    const { remote, path } = req.body;
-    const fs_path = path ? `${remote}:${path}` : `${remote}:`;
+    const { remote, path: destPath } = req.body || {};
+    if (typeof remote !== 'string' || !remote.trim()) {
+        return res.status(400).json({ error: 'remote must be a non-empty string' });
+    }
+    if (destPath !== undefined && typeof destPath !== 'string') {
+        return res.status(400).json({ error: 'path must be a string' });
+    }
+    const cleanRemote = remote.trim().replace(/:$/, '');
+    const fs_path = destPath ? `${cleanRemote}:${destPath}` : `${cleanRemote}:`;
     const result = await callRclone('operations/list', { fs: fs_path, remote: '' });
     if (result) {
         res.json({ success: true, message: `Connected to ${fs_path}` });
@@ -793,28 +790,33 @@ app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', uptime: process.uptime() });
 });
 
-// OPTIMIZED POLLING INTERVAL (2s, guarded against overlap and skipped when idle)
-let isPolling = false;
-setInterval(async () => {
-    if (isPolling || io.engine.clientsCount === 0) return;
-    isPolling = true;
-    try {
-        global.ticks++;
-        const data = await fetchStats();
-        io.emit('update', data);
-    } catch (e) {
-        console.error('[POLL] fetchStats failed:', e.message);
-    } finally {
-        isPolling = false;
-    }
-}, 2000);
-
-io.on('connection', (socket) => {
-    fetchStats().then(data => socket.emit('update', data)).catch(() => {});
-    socket.emit('logs:init', getRecentLogs(50));
-});
-
 const PORT = 3000;
-server.listen(PORT, () => {
-    console.log(`Zesty Live Dashboard running on port ${PORT}`);
-});
+if (require.main === module) {
+    startLogWatcher();
+    // OPTIMIZED POLLING INTERVAL (2s, guarded against overlap and skipped when idle)
+    let isPolling = false;
+    setInterval(async () => {
+        if (isPolling || io.engine.clientsCount === 0) return;
+        isPolling = true;
+        try {
+            global.ticks++;
+            const data = await fetchStats();
+            io.emit('update', data);
+        } catch (e) {
+            console.error('[POLL] fetchStats failed:', e.message);
+        } finally {
+            isPolling = false;
+        }
+    }, 2000);
+
+    io.on('connection', (socket) => {
+        fetchStats().then(data => socket.emit('update', data)).catch(() => {});
+        socket.emit('logs:init', getRecentLogs(50));
+    });
+
+    server.listen(PORT, () => {
+        console.log(`Zesty Live Dashboard running on port ${PORT}`);
+    });
+}
+
+module.exports = { app, formatSizeMb, atomicWriteFile, validateRcloneConfig, filterDeadTrackers };

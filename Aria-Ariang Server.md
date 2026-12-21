@@ -3,7 +3,7 @@
 > **Project**: Aria-Ariang Server  
 > **Author**: ABDURRAHMAN  
 > **Document Version**: 2.1.0  
-> **Release Tag**: `v1.2.0` (`main`)  
+> **Release Tag**: `v1.2.1` (`main`)  
 > **Created**: 2026-06-23  
 > **Last Updated**: 2026-12-21  
 > **License**: MIT (Copyright © 2015–2026 ABDURRAHMAN)  
@@ -412,7 +412,7 @@ RUN mkdir -p /etc/services.d/crond && \
 - **Header & Themes**: Service status pills (`Aria2`, `Rclone`, `FileBrowser`, `Portainer`), live connection badge (`Live · 2s` / `Reconnecting…` / `Offline`), `Cloud` button, and header-integrated theme switcher (`localStorage['nexly-theme']`: *Obsidian Sky* default, *Violet Rose*, *Emerald Cyan*, *Indigo Sky*).
 - **Dual-Series SVG Traffic Chart**: `Area` / `Bars` mode toggle, `60s` / `120s` history window (30 / 60 samples at 2s polling), Peak/Avg readout, crisp HTML Y/X axis labels (no SVG text warping), non-scaling strokes, inset bars, exact plot-area crosshair + hover tooltip, zero-`NaN` handling for empty/single-sample data.
 - **Active Operations**: Grouped *Downloads · Aria2* and *Uploads · Rclone* with XSS-escaped names, clamped progress bars, and indeterminate animated bar (`calculating…`) when `progress === -1`.
-- **Tracker Health**: Loaded count (Socket.IO) + Stable API count (`./api/tracker-health`), **`Enhance All`** (`POST ./api/enhance-all`), and **`Cleanup Dead`** (`GET ./api/tracker-cleanup`) with in-flight button guards and toast notifications.
+- **Tracker Health**: Loaded count (Socket.IO) + Stable API count (`./api/tracker-health`), **`Enhance All`** (`POST ./api/enhance-all`), and **`Cleanup Dead`** (`POST ./api/tracker-cleanup`) with in-flight button guards and toast notifications.
 - **Upload Log Stream**: ANSI stripping, level classification (`ERROR`/`FATAL`/`Failed`, `WARN`, `SYNC`/`Uploading`, `INFO`), `All`/`Info`/`Warn`/`Error` filter chips, `Pause`/`Resume (+N)` buffering, `Copy` with fallback, inline two-click `Clear` confirm (`DELETE ./api/logs`), 200-line client ring buffer, reconnect-safe `logs:init`.
 - **Tabbed Cloud Slide-Over Drawer**: `Destinations` / `Add` / `rclone.conf` tabs, `Esc`/backdrop close, ON/OFF toggle, `Test`, inline delete confirm, inline validation, lazy-loaded config editor (`Save Config` stays disabled if initial load fails so `rclone.conf` cannot be wiped).
 - **Resilience & Security**: Zero `alert()`/`confirm()`/`prompt()` dialogs, safe `readJsonSafe()` response parsing (handles non-JSON 502/504 errors cleanly), strict `res.ok` checks, XSS escaping via `escapeHtml()` / `textContent`, relative `./api/*` paths for `/live/` subpath safety.
@@ -427,7 +427,7 @@ RUN mkdir -p /etc/services.d/crond && \
 | `GET` | `/api/top-trackers` | Top 15 recommended trackers from NewTrackon |
 | `POST` | `/api/add-trackers` | Add tracker URLs to a download (`gid` optional) |
 | `POST` | `/api/enhance-all` | Inject top 10 stable trackers into all active Aria2 downloads |
-| `GET` | `/api/tracker-cleanup` | Remove dead trackers from active downloads |
+| `POST` | `/api/tracker-cleanup` | Remove dead trackers from active downloads |
 | `GET` | `/api/tracker-health` | Stable tracker list (`?refresh=true` bypasses 5-min cache) |
 | `GET` | `/api/cloud/destinations` | List destinations from `cloud-destinations.json` |
 | `POST` | `/api/cloud/destinations` | Add destination (`name`, `remote`, optional `path`, `icon`) |
@@ -671,10 +671,6 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 
 ### Open Notes
 
-- `dashboard/server.js:329` may emit `"NaN MB"` if Rclone omits `transfer.size` (pre-existing backend quirk).
-- `dashboard/server.js:720` permits an empty `config: ""` string on `POST /api/cloud/rclone-config` (bypasses the INI section regex). The `/live/` UI mitigates this by keeping `Save Config` disabled if `loadRcloneConfig()` fails, but direct API callers should validate non-empty input.
-- `dashboard/README.md` still describes the legacy cyberpunk neon / Converge-Diverge-Seismic UI rather than `v1.2.0` Precision Obsidian.
-- `deploy.sh` does not install `jq`, which `check.sh` requires for Rclone queue & cloud capacity checks (falls back gracefully with a warning).
 - `setup.sh` creates a temporary 365-day self-signed cert when `certs/aria2.{key,pem}` are absent — replace with Cloudflare Origin CA on production.
 - `portainer:lts` is distroless (no `/bin/sh`), so no Docker healthcheck is configured.
 - In `/live/`, `#up-list-speed` under *Uploads · Rclone* reflects combined Aria2 + Rclone `data.network.up`.
@@ -692,6 +688,11 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 - Rclone 1.74 breaking `/rclone/` UI → pinned `rclone/rclone:1.73` (`826d4a2`).
 - Portainer missing i18next translations → added `/locales/` proxy (`a86b5fe`).
 - Outdated neon dashboard UI → rebuilt as **Precision Obsidian** (`v1.2.0`, `35ee83c`).
+- `/live/` mobile/tablet responsiveness gaps → hardened multi-resolution layout (`320px`–`1920px+`), safe areas, touch chart inspect & clamped tooltip, drawer scroll lock (`v1.2.1`, `d7a8aef`).
+- `dashboard/README.md` outdated neon UI description → updated for Precision Obsidian (`8de3e72`).
+- `dashboard/server.js` validation, atomicity & cleanup fixes → `formatSizeMb` NaN guard, reject empty `rclone.conf`, atomic `cloud-destinations.json` writes, input validation on `/api/cloud/*`, `POST /api/tracker-cleanup` (single RPC pass), and `node --test` suite (`dashboard/test/server.test.js`).
+- `check.sh` now exits non-zero when Docker, Rclone, or cloud checks fail; `deploy.sh` installs `jq`.
+- `/live/` `.theme-popover` & chart polish → wrapped-header rule widened to `960px`, landscape safe-area insets on `≤768px`, drawer closes theme popover, `minmax(46px, max-content)` mobile Y-axis, and resize tooltip re-clamp.
 
 ---
 
@@ -737,7 +738,7 @@ curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/de
 
 1. On **local machine**, tag and push:
    ```bash
-   git tag v1.2.0 && git push origin v1.2.0
+   git tag v1.2.1 && git push origin v1.2.1
    ```
 2. Wait for **Build and Push Docker Images** to finish green in GitHub Actions.
 3. On **Oracle Cloud VPS**, pull & recreate:
@@ -777,10 +778,6 @@ docker compose up -d --no-deps --force-recreate dashboard
 
 - Telegram / Discord notifications on upload completion & failure
 - Priority-based download queue & bandwidth scheduling
-- Refresh `dashboard/README.md` to reflect `v1.2.0` Precision Obsidian (also updates Docker Hub overview on next `v*` tag)
-- Reject empty `config` strings (or require explicit confirmation) in `dashboard/server.js:720`
-- Fix `server.js:329` `"NaN MB"` guard when `transfer.size` is undefined
-- Add `jq` to `deploy.sh` package list so `check.sh` shows full stats on fresh installs
 - Finish deferred `/live/` accessibility minors (`inert` drawer, `aria-pressed` toggles, arrow-key tabs)
 - Optional dedicated Rclone-only upload speed metric in `/live/` (`data.network.rcloneUp`)
 
@@ -806,7 +803,9 @@ docker compose up -d --no-deps --force-recreate dashboard
 - [MAINTENANCE_CHEAT_SHEET.md](MAINTENANCE_CHEAT_SHEET.md) — Quick CLI operations
 - [docs/superpowers/specs/2026-12-21-live-precision-obsidian-design.md](docs/superpowers/specs/2026-12-21-live-precision-obsidian-design.md) — `/live/` redesign spec
 - [docs/superpowers/plans/2026-12-21-live-precision-obsidian.md](docs/superpowers/plans/2026-12-21-live-precision-obsidian.md) — `/live/` implementation plan
+- [docs/superpowers/specs/2026-12-21-live-responsive-mobile-design.md](docs/superpowers/specs/2026-12-21-live-responsive-mobile-design.md) — `/live/` responsive mobile spec (`v1.2.1`)
+- [docs/superpowers/plans/2026-12-21-live-responsive-mobile.md](docs/superpowers/plans/2026-12-21-live-responsive-mobile.md) — `/live/` responsive mobile plan (`v1.2.1`)
 
 ---
 
-> **Last updated**: 2026-12-21 (`v1.2.0`)
+> **Last updated**: 2026-12-21 (`v1.2.1`)
