@@ -132,3 +132,37 @@ test('API routes validate inputs, reject empty rclone.conf, and use POST for tra
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 });
+
+test('DELETE /api/cloud/destinations/:id succeeds when parent dir is not writable (single-file bind mount)', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-ro-dir-'));
+    const configDir = path.join(tmpDir, 'config');
+    fs.mkdirSync(configDir);
+    const destFile = path.join(configDir, 'cloud-destinations.json');
+    fs.writeFileSync(destFile, JSON.stringify({
+        destinations: [{ id: 'old-gdrive', name: 'Google Drive', remote: 'gdrive', path: '', enabled: true }]
+    }), { mode: 0o644 });
+
+    process.env.ARIA2_SECRET = 'test-aria2-secret';
+    process.env.RCLONE_USER = 'test-user';
+    process.env.RCLONE_PASS = 'test-pass';
+    process.env.CLOUD_DEST_FILE = destFile;
+    process.env.LOG_FILE = path.join(tmpDir, 'upload.log');
+    process.env.RCLONE_CONF_FILE = path.join(tmpDir, 'rclone.conf');
+    fs.writeFileSync(process.env.LOG_FILE, '');
+    fs.writeFileSync(process.env.RCLONE_CONF_FILE, '[akaidrive]\ntype = drive\n');
+    delete require.cache[require.resolve('../server.js')];
+    const mod = require('../server.js');
+    const server = http.createServer(mod.app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    fs.chmodSync(configDir, 0o555);
+    try {
+        const delRes = await requestJson(server, 'DELETE', '/api/cloud/destinations/old-gdrive');
+        assert.equal(delRes.status, 200);
+        assert.deepEqual(JSON.parse(fs.readFileSync(destFile, 'utf8')), { destinations: [] });
+    } finally {
+        fs.chmodSync(configDir, 0o755);
+        await new Promise((resolve) => server.close(resolve));
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});

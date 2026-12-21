@@ -46,9 +46,24 @@ function formatSizeMb(bytes) {
 function atomicWriteFile(filePath, content, mode) {
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const opts = mode !== undefined ? { encoding: 'utf8', mode } : 'utf8';
     const tmpFile = `${filePath}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-    fs.writeFileSync(tmpFile, content, mode !== undefined ? { encoding: 'utf8', mode } : 'utf8');
-    fs.renameSync(tmpFile, filePath);
+    let tmpCreated = false;
+    try {
+        fs.writeFileSync(tmpFile, content, opts);
+        tmpCreated = true;
+        fs.renameSync(tmpFile, filePath);
+    } catch (err) {
+        if (tmpCreated) {
+            try { fs.unlinkSync(tmpFile); } catch (_) { /* best-effort cleanup */ }
+        }
+        // Single-file Docker bind mounts live in a root-owned dir (EACCES) and reject rename (EBUSY).
+        if (['EACCES', 'EPERM', 'EROFS', 'EBUSY'].includes(err && err.code) && fs.existsSync(filePath)) {
+            fs.writeFileSync(filePath, content, opts);
+            return;
+        }
+        throw err;
+    }
 }
 
 function validateRcloneConfig(config) {
