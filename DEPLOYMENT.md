@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/de
 2. Opens firewall ports `80` and `443` in `iptables` and saves them permanently.
 3. Installs Docker Engine and Docker Compose.
 4. Clones (or updates) the repository in `~/Aria-Ariang-Server`.
-5. Runs `./setup.sh` (creates bind mounts, generates `.env` with random secrets, seeds `aria2/aria2.conf` and `filebrowser.db`, creates `.htpasswd` and a fallback self-signed cert, sets least-privilege permissions).
+5. Runs `./setup.sh` (creates bind mounts, generates `.env` with random secrets, seeds `aria2/aria2.conf` and `filebrowser-data/config.yaml`, creates `.htpasswd` and a fallback self-signed cert, sets least-privilege permissions).
 6. Pulls Docker Hub images and launches all 6 services.
 
 After `deploy.sh` finishes, complete [Step 5 — Configure TLS Certificates & Origin Auth](#step-5-tls-and-auth) before exposing your domain in production.
@@ -81,10 +81,10 @@ chmod +x setup.sh check.sh deploy.sh
 ```
 
 > **What `setup.sh` does:**
-> - Creates `certs/`, `downloads/`, `aria2/`, `rclone/`, `script/`, and file bind-mounts (`filebrowser.db`, `aria2/upload.log`, `cloud-destinations.json`).
+> - Creates `certs/`, `downloads/`, `aria2/`, `rclone/`, `script/`, `filebrowser-data/`, and file bind-mounts (`aria2/upload.log`, `cloud-destinations.json`).
 > - Copies `.env.example` → `.env` (if missing) and generates random secrets via `openssl rand -hex 16`.
 > - Seeds `aria2/aria2.conf` from `aria2/aria2.conf.example` with `rpc-secret` injected.
-> - Initializes `filebrowser.db` with `--minimumPasswordLength 10` and your admin user.
+> - Seeds `filebrowser-data/config.yaml` with `minLength: 10` and your admin user from `.env`.
 > - Applies least-privilege permissions (`750` on data/config dirs, `600` on secrets, keys, DB, and logs).
 
 ---

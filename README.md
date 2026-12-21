@@ -151,7 +151,7 @@ All 6 services run on the isolated `aria2-net` Docker bridge network. Only ports
 | **aria2-pro** | [`baba2580/aria2-pro:latest`](https://hub.docker.com/r/baba2580/aria2-pro) | `512m` | High-speed download engine + `crond` (trackers & backups) |
 | **nginx-proxy** | `nginx:alpine` | `128m` | Reverse proxy, TLS termination, mTLS, AriaNg static hosting |
 | **rclone** | `rclone/rclone:1.76.1` | `640m` | Multi-cloud sync engine & embedded `rclone gui` v1.2.3 |
-| **filebrowser** | `filebrowser/filebrowser` | `128m` | Web file manager & downloader (`PUID:PGID`, baseurl `/download`) |
+| **filebrowser** | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` | `128m` | FileBrowser Quantum web file manager & downloader (`PUID:PGID`, baseurl `/download`) |
 | **portainer** | `portainer/portainer-ce:lts` | `192m` | Container & log management UI (distroless) |
 | **dashboard** | [`baba2580/nexly-dashboard:latest`](https://hub.docker.com/r/baba2580/nexly-dashboard) | `256m` | Nexly Live WebSocket dashboard & cloud manager (`PUID:PGID`) |
 
@@ -317,7 +317,7 @@ docker compose -f docker-compose.yml pull
 docker compose -f docker-compose.yml up -d --remove-orphans
 ```
 
-Downloads, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser.db` live on local bind mounts and are preserved across updates.
+Downloads, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser-data/` live on local bind mounts and are preserved across updates.
 
 To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.2.3`).
 
@@ -451,8 +451,8 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 | `rclone/rclone.conf` | No | Yes | Rclone remote definitions & OAuth tokens |
 | `certs/` | No | Yes | `aria2.pem`, `aria2.key`, `authenticated_origin_pull_ca.pem` |
 | `.htpasswd` | No | Yes | Optional HTTP Basic Auth file (mounted read-only for non-Cloudflare setups) |
-| `filebrowser.db` | No | Yes | FileBrowser SQLite database (auto-initialized by `setup.sh`) |
-| `settings.json` | Yes | No | FileBrowser static settings |
+| `filebrowser-data/` | No | Yes | FileBrowser Quantum `config.yaml` and SQLite DB (auto-seeded by `setup.sh`) |
+| `filebrowser-config.yaml.example` | Yes | No | FileBrowser Quantum configuration template |
 
 ---
 

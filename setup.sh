@@ -25,16 +25,10 @@ gen_secret() {
 }
 
 echo "🔧 [1/6] Ensuring directory structure..."
-mkdir -p certs downloads aria2 rclone script
+mkdir -p certs downloads aria2 rclone script filebrowser-data
 
 echo "📁 [2/6] Fixing Docker bind-mount targets..."
 # Docker creates missing host mount paths as directories if they don't exist.
-if [ -d "filebrowser.db" ]; then
-    echo "  ⚠️ Found filebrowser.db as directory (Docker mount artifact). Removing..."
-    rm -rf "filebrowser.db"
-fi
-[ ! -f "filebrowser.db" ] && touch "filebrowser.db"
-
 if [ -d "aria2/upload.log" ]; then
     echo "  ⚠️ Found aria2/upload.log as directory. Removing..."
     rm -rf "aria2/upload.log"
@@ -116,35 +110,31 @@ if [ -f "docker-compose.override.yml" ]; then
     echo "     Remove or pass '-f docker-compose.yml' on production servers to pull Docker Hub images."
 fi
 
-echo "🗄️ [4/6] Initializing FileBrowser Database..."
-if [ ! -s "filebrowser.db" ]; then
-    echo "  → Initializing FileBrowser DB (min password length 10) & seeding admin user..."
-    docker run --rm \
-        -u "$(id -u):$(id -g)" \
-        -v "$(pwd)/filebrowser.db:/database/filebrowser.db" \
-        filebrowser/filebrowser config init -d /database/filebrowser.db
-
-    docker run --rm \
-        -u "$(id -u):$(id -g)" \
-        -v "$(pwd)/filebrowser.db:/database/filebrowser.db" \
-        filebrowser/filebrowser config set --minimumPasswordLength 10 -d /database/filebrowser.db
-
-    docker run --rm \
-        -u "$(id -u):$(id -g)" \
-        -v "$(pwd)/filebrowser.db:/database/filebrowser.db" \
-        filebrowser/filebrowser users add "$FB_USER" "$FB_PASS" --perm.admin -d /database/filebrowser.db
+echo "🗄️ [4/6] Initializing FileBrowser Quantum config..."
+if [ ! -f "filebrowser-data/config.yaml" ] && [ -f "filebrowser-config.yaml.example" ]; then
+    echo "  → Creating filebrowser-data/config.yaml from filebrowser-config.yaml.example..."
+    cp filebrowser-config.yaml.example filebrowser-data/config.yaml
+    FB_USER_ESC=$(printf '%s' "$FB_USER" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    FB_PASS_ESC=$(printf '%s' "$FB_PASS" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    awk -v u="$FB_USER_ESC" -v p="$FB_PASS_ESC" '
+        /^[[:space:]]*adminUsername:/ { print "      adminUsername: \"" u "\""; print "      adminPassword: \"" p "\""; next }
+        { print }
+    ' filebrowser-data/config.yaml > filebrowser-data/config.yaml.tmp
+    mv filebrowser-data/config.yaml.tmp filebrowser-data/config.yaml
 fi
 
 echo "🛡️ [5/6] Setting least-privilege directory and file permissions..."
 if command -v sudo >/dev/null 2>&1 && [ "$(id -u)" -ne 0 ]; then
-    sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone cloud-destinations.json filebrowser.db .htpasswd .env 2>/dev/null || true
+    sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone cloud-destinations.json filebrowser-data .htpasswd .env 2>/dev/null || true
 else
-    chown -R "$(id -u):$(id -g)" downloads script aria2 rclone cloud-destinations.json filebrowser.db .htpasswd .env 2>/dev/null || true
+    chown -R "$(id -u):$(id -g)" downloads script aria2 rclone cloud-destinations.json filebrowser-data .htpasswd .env 2>/dev/null || true
 fi
 
-chmod 750 downloads aria2 rclone
+chmod 750 downloads aria2 rclone filebrowser-data
 chmod 755 script
-chmod 600 .env aria2/upload.log filebrowser.db
+chmod 600 .env aria2/upload.log
+[ -f "filebrowser-data/config.yaml" ] && chmod 600 filebrowser-data/config.yaml
+[ -f "filebrowser-data/filebrowser.sqlite" ] && chmod 600 filebrowser-data/filebrowser.sqlite
 chmod 644 .htpasswd cloud-destinations.json
 [ -f "rclone/rclone.conf" ] && chmod 600 rclone/rclone.conf
 [ -f "aria2/aria2.conf" ] && chmod 600 aria2/aria2.conf

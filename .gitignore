@@ -17,8 +17,9 @@ aria2/rclone.conf
 aria2/aria2.conf
 cloud-destinations.json
 
-# Database
+# Database & FileBrowser Quantum runtime data
 filebrowser.db
+filebrowser-data/
 
 # Downloads
 downloads/

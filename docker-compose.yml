@@ -107,14 +107,13 @@ services:
       start_period: 15s
 
   filebrowser:
-    image: filebrowser/filebrowser
+    image: ghcr.io/gtsteffaniak/filebrowser:stable-slim
     container_name: filebrowser
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
-      - FB_BASEURL=/download
+      - FILEBROWSER_CONFIG=/home/filebrowser/data/config.yaml
     volumes:
-      - ./filebrowser.db:/database/filebrowser.db
-      - ./settings.json:/config/settings.json:ro
+      - ./filebrowser-data:/home/filebrowser/data
       - ./downloads:/srv
     networks:
       - aria2-net
@@ -122,10 +121,11 @@ services:
     mem_limit: 128m
     logging: *default-logging
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:80/download/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:80/download/health >/dev/null || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 15s
 
   portainer:
     image: portainer/portainer-ce:lts

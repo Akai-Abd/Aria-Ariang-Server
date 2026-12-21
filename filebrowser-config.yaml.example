@@ -1,0 +1,26 @@
+http:
+  port: 80
+  baseURL: "/download"
+  trustProxyHeaders: true
+  trustedProxies:
+    - "172.16.0.0/12"
+    - "10.0.0.0/8"
+    - "192.168.0.0/16"
+
+server:
+  cacheDir: "/home/filebrowser/data/tmp"
+  database:
+    path: "/home/filebrowser/data/filebrowser.sqlite"
+  sources:
+    - path: "/srv"
+      name: "Downloads"
+      config:
+        defaultEnabled: true
+
+auth:
+  methods:
+    password:
+      enabled: true
+      adminUsername: "admin"
+      minLength: 10
+      signup: false
