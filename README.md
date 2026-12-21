@@ -45,8 +45,11 @@
 - [Configuration Reference](#configuration-reference)
 - [Automated Features](#automated-features)
 - [Maintenance & Commands](#maintenance--commands)
+- [Troubleshooting](#troubleshooting)
+- [Local Development](#local-development)
 - [Security Architecture](#security-architecture)
 - [Project Structure](#project-structure)
+- [Documentation](#documentation)
 - [License](#license)
 
 ---
@@ -188,6 +191,7 @@ All HTTP requests on port `80` redirect permanently (`301`) to HTTPS on port `44
 | **Docker & Compose** | Engine 20.10+, Compose v2+ | Latest stable |
 | **Domain & DNS** | Domain with `A` record | Proxied through Cloudflare (Origin CA + Access + AOP) |
 | **Firewall Ports** | TCP `80`, `443` | Optional TCP/UDP `6888` for inbound BitTorrent/DHT |
+| **Host Utilities** | `openssl`, `curl`, `git` | `jq` (for `check.sh` stats/capacity), `apache2-utils` (`htpasswd`, optional) |
 
 ---
 
@@ -202,6 +206,9 @@ All HTTP requests on port `80` redirect permanently (`301`) to HTTPS on port `44
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | bash
 ```
+
+> [!IMPORTANT]
+> After `deploy.sh` completes, update `server_name` in `aria2-nginx.conf` and install your TLS + `certs/authenticated_origin_pull_ca.pem` files (see [Step 2 — Set Up TLS Certificates & Origin Auth](#step-2--set-up-tls-certificates--origin-auth)), then restart `nginx-proxy`. On production hosts with a local `docker-compose.override.yml`, deploy with `docker compose -f docker-compose.yml`.
 
 ### Option 2: Manual Setup with `setup.sh`
 
@@ -293,6 +300,14 @@ bash check.sh
 
 `nginx-proxy` waits until `filebrowser` and `dashboard` pass their healthchecks before starting.
 
+### First-Time AriaNg Setup (Connect to RPC)
+
+When opening `https://your.domain.com/` for the first time, AriaNg shows **Disconnected** until you configure the RPC token:
+
+1. Open **AriaNg Settings → RPC**.
+2. Set **Aria2 RPC Alias** (optional), **Protocol** to `WebSocket (wss)` (or `HTTPS`), **Port** to `443`, and **RPC Path** to `jsonrpc`.
+3. Paste `RPC_SECRET` from your `.env` into **Aria2 RPC Secret Token** and reload.
+
 ### Updating
 
 ```bash
@@ -338,6 +353,33 @@ Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `d
 - **Upload Log Stream:** Real-time Socket.IO tail with `All`/`Info`/`Warn`/`Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear (`DELETE ./api/logs`).
 - **Cloud Slide-Over Drawer:** Tabbed interface for **Destinations** (toggle ON/OFF, Test, inline Delete), **Add**, and **rclone.conf** live editor.
 - **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, responsive mobile layout, and `prefers-reduced-motion` support.
+- **Tracker data source:** Fetches stable working trackers from `https://newtrackon.com/api/stable` (cached 5 minutes; `?refresh=true` bypasses cache).
+- **Safe `rclone.conf` editing:** Validates `[remote]` INI headers, creates `rclone.conf.bak`, and writes atomically with mode `0600`.
+- **Docker runtime:** Built on `node:22-alpine` (`USER node`), overridden to `${PUID}:${PGID}` in Compose, with `CORS_ORIGIN=false` by default and `GET /api/health` for healthchecks.
+
+<details>
+<summary><b>Nexly Live REST API Endpoints</b></summary>
+
+| Method & Path | Purpose |
+| :--- | :--- |
+| `GET /api/health` | Container healthcheck (`status`, `uptime`) |
+| `GET /api/top-trackers` | Top recommended BitTorrent trackers |
+| `POST /api/add-trackers` | Append tracker URLs to a download (`gid`, `trackerUrls`) |
+| `POST /api/enhance-all` | Enhance active downloads with top trackers |
+| `GET /api/tracker-cleanup` | Remove dead trackers from active tasks |
+| `GET /api/tracker-health` | NewTrackon working tracker list (`?refresh=true`) |
+| `GET /api/cloud/destinations` | List configured cloud destinations |
+| `POST /api/cloud/destinations` | Add destination (`name`, `remote`, `path`, `icon`) |
+| `PUT /api/cloud/destinations/:id` | Update whitelisted fields (`name`, `remote`, `path`, `enabled`, `icon`) |
+| `DELETE /api/cloud/destinations/:id` | Remove destination |
+| `GET /api/cloud/remotes` | List available remotes from `rclone.conf` and RC API |
+| `GET /api/cloud/rclone-config` | Read raw `rclone.conf` |
+| `POST /api/cloud/rclone-config` | Validate, back up, and atomically write `rclone.conf` |
+| `POST /api/cloud/test` | Verify remote reachability via `operations/list` |
+| `GET /api/logs` | Return last 50 lines of `upload.log` |
+| `DELETE /api/logs` | Truncate `upload.log` and broadcast `logs:cleared` |
+
+</details>
 
 For standalone usage, see [`dashboard/README.md`](dashboard/README.md).
 
@@ -419,11 +461,18 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 
 | Task | Trigger / Schedule | Behavior |
 | :--- | :--- | :--- |
-| **Multi-Cloud Upload** | On download finish (`script/upload.sh`) | Acquires `flock`, waits `15s` for stability, uploads to all enabled destinations with backoff retries (`3` full attempts), rotates `upload.log` at 1 MB (`copytruncate`). Removes local files **only** if all destinations succeed. |
+| **Multi-Cloud Upload** | `on-download-complete` (`script/upload.sh`) | Acquires `flock` (2h wait cap), waits `15s` for stability, skips if `.aria2` control files remain, uses `sync/copy` (dirs) or `operations/copyfile` (files) with 5 start retries (`5s`→`120s` backoff), polls every `2s` up to `4h` (aborts after 5 consecutive failures), and retries full uploads up to 3 times (`60s`/`120s` backoff). Rotates `upload.log` at 1 MB (keeps `.1`/`.2`/`.3` via `copytruncate`). Deletes local files **only** when all enabled destinations succeed. |
+| **Task Stop / Error Cleanup** | `on-download-stop` (`script/delete.sh`) | Removes incomplete `.aria2` and partial files for errored/removed tasks according to `aria2/script.conf` (`delete-on-removed`, `delete-on-error`, `delete-on-unknown`). |
 | **Config Cloud Backup** | Daily at 3:00 AM (`script/backup.sh`) | Copies sanitized `aria2.conf` (`rpc-secret=[REDACTED]`, strips `bt-tracker=`), `script.conf`, `cloud-destinations.json`, and scripts to `BACKUP_DEST` (or first enabled remote + `:Aria2Backups`) via Rclone RC API. |
 | **BT Tracker Refresh** | Daily at 4:00 AM (`script/tracker.sh`) | Fetches tracker lists (supports `CUSTOM_TRACKER_URL`, falls back across 3 mirrors), filters IPv6 if disabled, updates `aria2.conf` and pushes live via hardened `jq` JSON-RPC. |
-| **Healthchecks** | Every 30s (`nginx-proxy`: 60s) | Built-in Docker healthchecks for `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, and `dashboard`. |
+| **Healthchecks** | Every 30s (`nginx-proxy`: 60s) | Built-in Docker healthchecks for `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, and `dashboard` (`portainer:lts` is distroless with no shell). |
 | **Log Rotation** | Continuous | Docker `json-file` capped at `10m` × `3` files per service. |
+
+> [!TIP]
+> **Key Aria2 defaults (`aria2/aria2.conf.example`):** `max-concurrent-downloads=5`, `split=64`, `max-connection-per-server=32`, `disk-cache=64M`, `bt-force-encryption=true`, `seed-ratio=1.0`, `seed-time=0`, `bt-detach-seed-only=true`, `rpc-max-request-size=10M`. Uncomment ports `6888/tcp` and `6888/udp` in `docker-compose.yml` (and open in your firewall) for inbound BitTorrent/DHT peers.
+
+> [!NOTE]
+> **Manual cleanup & disaster recovery:** `script/clean.sh` is not hooked automatically and can be run via `docker exec aria2-pro /config/script/clean.sh` when needed. Because `script/backup.sh` intentionally excludes secrets, back up `.env`, `rclone/rclone.conf`, `certs/`, and `filebrowser.db` separately to an encrypted store. `portainer_data` is a named Docker volume (avoid `docker system prune --volumes`).
 
 ---
 
@@ -486,12 +535,50 @@ tail -n 30 aria2/tracker.log aria2/backup.log aria2/upload.log
 
 ---
 
+<a id="troubleshooting"></a>
+## Troubleshooting
+
+<details>
+<summary><b>Common Issues & Fixes</b></summary>
+
+- **AriaNg shows "Disconnected":** Open AriaNg **Settings → RPC**, set Protocol to `wss` (port `443`, path `jsonrpc`), and enter `RPC_SECRET` from `.env`.
+- **HTTP 400 "No required SSL certificate was sent":** Expected when hitting the origin IP directly while Cloudflare Authenticated Origin Pulls (`ssl_verify_client on`) is enabled. Access via your Cloudflare-proxied domain.
+- **Cloudflare 522 / 526:** Confirm SSL/TLS mode is **Full (strict)**, `certs/aria2.pem` + `certs/aria2.key` match your domain, DNS `A` record points to the VPS, and ports `80`/`443` are open in both cloud VCN/security group and `iptables`.
+- **`errorCode=16: Permission denied` in Aria2:** Run `sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone && chmod 750 downloads aria2 rclone && chmod 755 script`.
+- **FileBrowser fails to start or rejects login:** Docker turns missing bind-mount files into directories. Re-run `./setup.sh` (initializes `filebrowser.db` with `--minimumPasswordLength 10`).
+- **Compose builds locally on production:** A local `docker-compose.override.yml` is present — pass `-f docker-compose.yml` (or remove the override file).
+- **`/rclone/` Web GUI missing or broken:** Keep `rclone/rclone:1.73` pinned in `docker-compose.yml`.
+- **Local files remain after download finishes:** Inspect `aria2/upload.log` — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails.
+
+</details>
+
+---
+
+<a id="local-development"></a>
+## Local Development
+
+To build `aria2-pro` and `nexly-dashboard` from local source (`Dockerfile.aria2` and `dashboard/Dockerfile`), keep or create a git-ignored `docker-compose.override.yml`:
+
+```yaml
+services:
+  aria2-pro:
+    build:
+      context: .
+      dockerfile: Dockerfile.aria2
+  dashboard:
+    build: ./dashboard
+```
+
+Then run `docker compose up -d --build`. Remove the file or pass `-f docker-compose.yml` on production servers to pull multi-arch Docker Hub images.
+
+---
+
 <a id="security-architecture"></a>
 ## Security Architecture
 
 - **Cloudflare Access + Authenticated Origin Pulls (mTLS):** `nginx-proxy` enforces `ssl_verify_client on` using `certs/authenticated_origin_pull_ca.pem`, rejecting direct-to-origin requests that bypass Cloudflare.
 - **TLS 1.2/1.3 & HTTP/2:** Port `80` redirects to HTTPS; responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: strict-origin-when-cross-origin`.
-- **Token-Gated RPC:** `/jsonrpc` requires Aria2's `RPC_SECRET`; `dashboard/server.js` fails fast on missing secrets.
+- **Token-Gated RPC:** `/jsonrpc` requires Aria2's `RPC_SECRET`; `dashboard/server.js` fails fast on missing secrets. Although `aria2.conf.example` sets `rpc-listen-all=true` and `rpc-allow-origin-all=true`, port `6800` is never published outside `aria2-net`.
 - **Least-Privilege Runtime & Files:** `filebrowser` and `nexly-dashboard` run as `${PUID}:${PGID}`. `setup.sh` sets `750` on data/config dirs and `600` on `.env`, `rclone/rclone.conf`, `aria2/aria2.conf`, `certs/aria2.key`, `filebrowser.db`, and `aria2/upload.log`.
 - **Isolated Bridge Network:** Only ports `80` and `443` are published; Aria2 (`6800`), Rclone (`5572`), FileBrowser (`80`), Portainer (`9000`), and Dashboard (`3000`) communicate strictly inside `aria2-net`.
 - **Zero Secrets in Git:** `.env`, `.htpasswd`, `certs/`, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser.db` are git-ignored; `script/backup.sh` redacts `rpc-secret` before uploading.
@@ -537,14 +624,27 @@ Aria-Ariang-Server/
 ├── cloud-destinations.example.json # Multi-cloud target list template
 ├── deploy.sh                       # Automated fresh VPS deploy script
 ├── docker-compose.yml              # 6-service Docker Compose stack
+├── docker-compose.override.yml     # Git-ignored local dev build override (optional)
 ├── Dockerfile.aria2                # Aria2 Pro + s6 crond image definition
-├── settings.json                   # FileBrowser configuration
+├── settings.json                   # FileBrowser configuration (mounted read-only)
 ├── setup.sh                        # Pre-flight init, secret gen & permission hardening
 ├── DEPLOYMENT.md                   # Detailed step-by-step deployment guide
 ├── MAINTENANCE_CHEAT_SHEET.md      # Daily ops & Git sync cheat sheet
 ├── LICENSE                         # MIT License
 └── README.md                       # This file
 ```
+
+---
+
+<a id="documentation"></a>
+## Documentation
+
+| Document | Contents |
+| :--- | :--- |
+| [`DEPLOYMENT.md`](DEPLOYMENT.md) | Step-by-step VPS setup, Cloudflare Origin CA + mTLS, Oracle Cloud rules, troubleshooting |
+| [`MAINTENANCE_CHEAT_SHEET.md`](MAINTENANCE_CHEAT_SHEET.md) | Git sync workflows, Docker ops, container commands, cron schedule, host maintenance |
+| [`dashboard/README.md`](dashboard/README.md) | Standalone `baba2580/nexly-dashboard` deployment & environment variables |
+| [`aria2/README.md`](aria2/README.md) | Standalone `baba2580/aria2-pro` deployment, s6 `crond`, & environment variables |
 
 ---
 

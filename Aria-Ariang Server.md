@@ -120,7 +120,7 @@ The stack is designed for **zero-touch operation** and **low-RAM VPS stability**
 Installed by `deploy.sh`:
 - `git`, `curl`, `apache2-utils`, `iptables-persistent`
 - Docker Engine (`https://get.docker.com`) with Compose v2 plugin
-- Optional CLI helpers for diagnostics: `jq`, `openssl`
+- Optional CLI helpers for diagnostics (`check.sh` skips JSON stats & cloud capacity if `jq` is absent): `jq`, `openssl`
 
 ---
 
@@ -469,15 +469,16 @@ RUN mkdir -p /etc/services.d/crond && \
 
 | Script | Purpose |
 |:---|:---|
-| `deploy.sh` | Turnkey fresh VPS setup: packages, iptables 80/443, Docker install, repo clone/pull, `setup.sh`, `docker compose pull && up -d` |
-| `setup.sh` | Pre-flight init: creates dirs & bind-mount files (`filebrowser.db`, `upload.log`, `cloud-destinations.json`), generates strong random `.env` secrets via `openssl rand -hex 16`, validates non-`changeme` values, sets permissions |
-| `check.sh` | CLI health dashboard (reads `.env` safely without `source` execution) |
-| `script/upload.sh` | Aria2 `on-download-complete` hook: `flock` mutex (7200s max wait), torrent/control check, Rclone RC API upload (`curl -u`), retries with backoff, copytruncate 1 MB log rotation (preserves bind-mount inode), ANSI stripping, keeps local files on error |
+| `deploy.sh` | Turnkey fresh VPS setup: packages (`git`, `curl`, `apache2-utils`, `iptables-persistent`), iptables 80/443, Docker install, repo clone/pull, `setup.sh`, `docker compose pull && up -d` |
+| `setup.sh` | Pre-flight init: creates dirs & bind-mount files (`filebrowser.db`, `aria2/upload.log`, `cloud-destinations.json`), generates strong random `.env` secrets (`openssl rand -hex 16`), seeds `aria2/aria2.conf` from example (injecting `RPC_SECRET`), generates `.htpasswd` & temporary self-signed SSL cert (365d) if missing, initializes `filebrowser.db` (`minimumPasswordLength 10` + admin user via one-off container), sets least-privilege perms (`750` `downloads aria2 rclone`, `755` `script`, `600` `.env aria2/upload.log filebrowser.db rclone/rclone.conf aria2/aria2.conf certs/aria2.key`, `644` `.htpasswd cloud-destinations.json`), and warns if `docker-compose.override.yml` is present |
+| `check.sh` | CLI health dashboard (parses `.env` safely without `source`) checking 6 sections: BT trackers, disk usage (`downloads/`), container status, Rclone transfer queue (`core/stats`), first enabled cloud remote capacity (`rclone about --json`, 3 retries), and last 3 lines of `upload.log` |
+| `script/upload.sh` | Aria2 `on-download-complete` hook: copytruncate 1 MB log rotation (`.1`/`.2`/`.3`), `flock` mutex (`7200s` max wait), `*.aria2` control-file check (skips incomplete torrents), reads enabled destinations from `cloud-destinations.json` (exits `0` keeping local files if none enabled), uses **`operations/copyfile`** (single file) or **`sync/copy`** (directory) via Rclone RC API (`_async: true`), start retries `5` (exp backoff `5s→120s`), poll every `2s` (max `4h`, abort after `5` consecutive poll failures), upload retries `3` (`attempt * 60s` backoff), removes local files **only** if `ALL_SUCCESS=true` across every destination |
 | `script/backup.sh` | Daily 03:00 config backup via Rclone RC API `/sync/copy` to `BACKUP_DEST` or first enabled remote `:Aria2Backups/<YYYYMMDD>`. Redacts `rpc-secret=` and strips `bt-tracker=` before upload |
 | `script/tracker.sh` | v3.2 hardened tracker updater (`jq` RPC payload escaping, IPv6 filter when `disable-ipv6=true`), runs daily at 04:00 |
-| `script/delete.sh` | Aria2 `on-download-stop` cleanup hook |
-| `script/clean.sh` | Post-download cleanup helper |
-| `script/core` | Shared bash utility library |
+| `script/delete.sh` | Aria2 `on-download-stop` cleanup hook (reads `aria2/script.conf` via `script/core`) |
+| `script/clean.sh` | Post-download cleanup helper (reads `aria2/script.conf` via `script/core`) |
+| `script/core` | Shared bash utility library (RPC helpers, `script.conf` loader, cleanup helpers) |
+| `aria2/script.conf` | P3TERX script settings used by `delete.sh` / `clean.sh` (`delete-on-removed`, `delete-on-error`, `delete-on-unknown`, `delete-dot-aria2`, `delete-dot-torrent`, `delete-empty-dir`). Ignored by `upload.sh`, which uses `cloud-destinations.json` + env vars |
 
 ---
 
@@ -570,9 +571,13 @@ Aria-Ariang-Server/
 ├── check.sh                                       # CLI health check dashboard
 ├── settings.json                                  # FileBrowser config (baseURL: /download)
 ├── aria2/
+│   ├── LICENSE
 │   ├── aria2.conf.example                         # Template Aria2 configuration
+│   ├── script.conf                                # Settings for delete.sh & clean.sh
 │   └── README.md                                  # Docker Hub overview for aria2-pro
 ├── ariang/                                        # AriaNg static UI
+├── assets/
+│   └── banner.png                                 # Repository README banner
 ├── dashboard/
 │   ├── .dockerignore
 │   ├── Dockerfile                                 # node:22-alpine, non-root USER node
@@ -584,6 +589,10 @@ Aria-Ariang-Server/
 ├── docs/superpowers/
 │   ├── specs/2026-12-21-live-precision-obsidian-design.md
 │   └── plans/2026-12-21-live-precision-obsidian.md
+├── LICENSE                                        # MIT License
+├── README.md                                      # Project README
+├── DEPLOYMENT.md                                  # Detailed deployment guide
+├── MAINTENANCE_CHEAT_SHEET.md                     # Quick CLI operations
 └── script/
     ├── backup.sh
     ├── clean.sh
@@ -663,11 +672,16 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572`, `filebrowse
 ### Open Notes
 
 - `dashboard/server.js:329` may emit `"NaN MB"` if Rclone omits `transfer.size` (pre-existing backend quirk).
+- `dashboard/server.js:720` permits an empty `config: ""` string on `POST /api/cloud/rclone-config` (bypasses the INI section regex). The `/live/` UI mitigates this by keeping `Save Config` disabled if `loadRcloneConfig()` fails, but direct API callers should validate non-empty input.
+- `dashboard/README.md` still describes the legacy cyberpunk neon / Converge-Diverge-Seismic UI rather than `v1.2.0` Precision Obsidian.
+- `deploy.sh` does not install `jq`, which `check.sh` requires for Rclone queue & cloud capacity checks (falls back gracefully with a warning).
+- `setup.sh` creates a temporary 365-day self-signed cert when `certs/aria2.{key,pem}` are absent — replace with Cloudflare Origin CA on production.
 - `portainer:lts` is distroless (no `/bin/sh`), so no Docker healthcheck is configured.
 - In `/live/`, `#up-list-speed` under *Uploads · Rclone* reflects combined Aria2 + Rclone `data.network.up`.
 - Pre-filling 60 zero samples in the `/live/` traffic buffer deflates `Avg` during the first minute after page load.
 - Minor accessibility polish deferred: `inert`/`role="dialog"`/focus restore on `#cloudDrawer`, `aria-pressed` on chart/log segmented toggles, arrow-key tab navigation.
 - Legacy `~/aria2-config/` path vs `~/Aria-Ariang-Server` if migrating an older VPS checkout.
+- `aria2-nginx.conf` defines only `server_name nexly.dpdns.org` with `ssl_verify_client on`; there is no direct-IP HTTP fallback.
 
 ### Resolved Since v2.0.0
 
@@ -763,7 +777,10 @@ docker compose up -d --no-deps --force-recreate dashboard
 
 - Telegram / Discord notifications on upload completion & failure
 - Priority-based download queue & bandwidth scheduling
+- Refresh `dashboard/README.md` to reflect `v1.2.0` Precision Obsidian (also updates Docker Hub overview on next `v*` tag)
+- Reject empty `config` strings (or require explicit confirmation) in `dashboard/server.js:720`
 - Fix `server.js:329` `"NaN MB"` guard when `transfer.size` is undefined
+- Add `jq` to `deploy.sh` package list so `check.sh` shows full stats on fresh installs
 - Finish deferred `/live/` accessibility minors (`inert` drawer, `aria-pressed` toggles, arrow-key tabs)
 - Optional dedicated Rclone-only upload speed metric in `/live/` (`data.network.rcloneUp`)
 
