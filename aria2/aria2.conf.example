@@ -330,7 +330,7 @@ rpc-listen-port=6800
 rpc-secret=
 
 # RPC max request size
-rpc-max-request-size=10M
+rpc-max-request-size=50M
 
 # RPC SSL/TLS encryption, default: false
 # Use https/wss if enabled

@@ -8,6 +8,9 @@ RCLONE_RC_URL="${RCLONE_RC_URL:-http://rclone:5572}"
 RCLONE_USER="${RCLONE_USER:-}"
 RCLONE_PASS="${RCLONE_PASS:-}"
 CLOUD_DEST_FILE="${CLOUD_DEST_FILE:-/config/cloud-destinations.json}"
+ARIA2_CONF="${ARIA2_CONF:-/config/aria2.conf}"
+SCRIPT_CONF="${SCRIPT_CONF:-/config/script.conf}"
+ARIA2_RPC_URL="${ARIA2_RPC_URL:-}"
 LOG_FILE="${LOG_FILE:-/config/upload.log}"
 LOCK_FILE="${LOCK_FILE:-/config/upload.lock}"
 LOG_MAX_BYTES=1048576  # 1MB — copytruncate when exceeded
@@ -16,6 +19,9 @@ STABILITY_WAIT="${STABILITY_WAIT:-15}"
 POLL_INTERVAL="${POLL_INTERVAL:-2}"
 MAX_POLL_TIME=14400       # 4 hours
 MAX_POLL_FAILURES=5       # Abort poll if rclone restarts / loses job
+CURL_CONNECT_TIMEOUT="${CURL_CONNECT_TIMEOUT:-10}"
+CURL_START_MAX_TIME="${CURL_START_MAX_TIME:-60}"
+CURL_STATUS_MAX_TIME="${CURL_STATUS_MAX_TIME:-30}"
 
 # Backoff tuning
 MAX_START_RETRIES=5
@@ -131,6 +137,74 @@ if [ "$ARIA2_CONTROL_COUNT" -gt 0 ]; then
 fi
 
 #################################
+# RESOLVE .TORRENT METADATA (for post-upload cleanup)
+#################################
+TASK_GID="${1:-}"
+TORRENT_FILE=""
+
+resolve_torrent_file() {
+    local delete_setting="true"
+    if [ -f "$SCRIPT_CONF" ]; then
+        delete_setting="$(grep -m1 '^delete-dot-torrent=' "$SCRIPT_CONF" | cut -d= -f2- | tr -d '[:space:]' || true)"
+        [ -z "$delete_setting" ] && delete_setting="true"
+    fi
+    case "$delete_setting" in
+        true|normal|enhanced) ;;
+        *) return 0 ;;
+    esac
+
+    [ -z "$TASK_GID" ] && return 0
+
+    local rpc_url="$ARIA2_RPC_URL"
+    local rpc_port="6800"
+    local rpc_secret="${RPC_SECRET:-}"
+    if [ -f "$ARIA2_CONF" ]; then
+        local conf_port conf_secret
+        conf_port="$(grep -m1 '^rpc-listen-port=' "$ARIA2_CONF" | cut -d= -f2- | tr -d '[:space:]' || true)"
+        [ -n "$conf_port" ] && rpc_port="$conf_port"
+        if [ -z "$rpc_secret" ]; then
+            conf_secret="$(grep -m1 '^rpc-secret=' "$ARIA2_CONF" | cut -d= -f2- || true)"
+            [ -n "$conf_secret" ] && rpc_secret="$conf_secret"
+        fi
+    fi
+    [ -z "$rpc_url" ] && rpc_url="http://127.0.0.1:${rpc_port}/jsonrpc"
+
+    local payload resp info_hash dl_dir
+    if [ -n "$rpc_secret" ]; then
+        payload=$(jq -n --arg token "token:${rpc_secret}" --arg gid "$TASK_GID" \
+            '{jsonrpc:"2.0",id:"upload",method:"aria2.tellStatus",params:[$token,$gid,["infoHash","dir"]]}')
+    else
+        payload=$(jq -n --arg gid "$TASK_GID" \
+            '{jsonrpc:"2.0",id:"upload",method:"aria2.tellStatus",params:[$gid,["infoHash","dir"]]}')
+    fi
+
+    resp=$(curl -fsS --connect-timeout 5 --max-time 10 \
+        -H "Content-Type: application/json" \
+        --data-binary "$payload" \
+        "$rpc_url" 2>/dev/null || true)
+    [ -z "$resp" ] && return 0
+
+    info_hash=$(jq -r '.result.infoHash // empty' <<< "$resp" 2>/dev/null || true)
+    if [[ ! "$info_hash" =~ ^[0-9a-fA-F]{40}([0-9a-fA-F]{24})?$ ]]; then
+        return 0
+    fi
+
+    dl_dir=$(jq -r '.result.dir // empty' <<< "$resp" 2>/dev/null || true)
+    dl_dir="${dl_dir%/}"
+    [ -z "$dl_dir" ] && dl_dir="/downloads"
+
+    local candidate="${dl_dir}/${info_hash}.torrent"
+    local candidate_lower="${dl_dir}/${info_hash,,}.torrent"
+    if [ -f "$candidate" ]; then
+        TORRENT_FILE="$candidate"
+    elif [ -f "$candidate_lower" ]; then
+        TORRENT_FILE="$candidate_lower"
+    fi
+}
+
+resolve_torrent_file
+
+#################################
 # LOAD CLOUD DESTINATIONS
 #################################
 DEST_ARRAY=()
@@ -196,7 +270,8 @@ do_upload() {
 
     # Start job with backoff
     while [ "$ATTEMPT" -le "$MAX_START_RETRIES" ]; do
-        RESPONSE=$(curl -fsS -u "$RCLONE_AUTH" \
+        RESPONSE=$(curl -fsS --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$CURL_START_MAX_TIME" \
+            -u "$RCLONE_AUTH" \
             -H "Content-Type: application/json" \
             --data-binary "$JSON_PAYLOAD" \
             "$RCLONE_RC_URL/$OPERATION" 2>/dev/null || true)
@@ -226,7 +301,8 @@ do_upload() {
     STATUS_PAYLOAD=$(jq -n --argjson jobid "$JOB_ID" '{jobid:$jobid}')
 
     while true; do
-        STATUS=$(curl -fsS -u "$RCLONE_AUTH" \
+        STATUS=$(curl -fsS --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$CURL_STATUS_MAX_TIME" \
+            -u "$RCLONE_AUTH" \
             -H "Content-Type: application/json" \
             --data-binary "$STATUS_PAYLOAD" \
             "$RCLONE_RC_URL/job/status" 2>/dev/null || true)
@@ -312,6 +388,9 @@ if [ "$ALL_SUCCESS" = true ]; then
     [ -f "${FINAL_TARGET}.aria2" ] && rm -f "${FINAL_TARGET}.aria2"
     if [ -d "$FINAL_TARGET" ]; then
         find "$FINAL_TARGET" -name "*.aria2" -delete 2>/dev/null || true
+    fi
+    if [ -n "$TORRENT_FILE" ] && [ -f "$TORRENT_FILE" ]; then
+        rm -f "$TORRENT_FILE" && log "[INFO] Removed torrent metadata: $TORRENT_FILE" || log "[WARN] Failed to remove torrent metadata: $TORRENT_FILE"
     fi
     rm -rf "$FINAL_TARGET"
     exit 0

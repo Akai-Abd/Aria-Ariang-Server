@@ -469,7 +469,7 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 | **Log Rotation** | Continuous | Docker `json-file` capped at `10m` × `3` files per service. |
 
 > [!TIP]
-> **Key Aria2 defaults (`aria2/aria2.conf.example`):** `max-concurrent-downloads=5`, `split=64`, `max-connection-per-server=32`, `disk-cache=64M`, `bt-force-encryption=true`, `seed-ratio=1.0`, `seed-time=0`, `bt-detach-seed-only=true`, `rpc-max-request-size=10M`. Uncomment ports `6888/tcp` and `6888/udp` in `docker-compose.yml` (and open in your firewall) for inbound BitTorrent/DHT peers.
+> **Key Aria2 defaults (`aria2/aria2.conf.example`):** `max-concurrent-downloads=5`, `split=64`, `max-connection-per-server=32`, `disk-cache=64M`, `bt-force-encryption=true`, `seed-ratio=1.0`, `seed-time=0`, `bt-detach-seed-only=true`, `rpc-max-request-size=50M`. Uncomment ports `6888/tcp` and `6888/udp` in `docker-compose.yml` (and open in your firewall) for inbound BitTorrent/DHT peers.
 
 > [!NOTE]
 > **Manual cleanup & disaster recovery:** `script/clean.sh` is not hooked automatically and can be run via `docker exec aria2-pro /config/script/clean.sh` when needed. Because `script/backup.sh` intentionally excludes secrets, back up `.env`, `rclone/rclone.conf`, `certs/`, and `filebrowser.db` separately to an encrypted store. `portainer_data` is a named Docker volume (avoid `docker system prune --volumes`).
