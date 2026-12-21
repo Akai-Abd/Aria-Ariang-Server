@@ -2,7 +2,7 @@
 
 A lightweight, **Precision Obsidian** real-time monitoring dashboard and management interface for **Aria2** and **Rclone**, built with Node.js, Express, and Socket.IO (single self-contained `public/index.html`, zero frontend build step).
 
-Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) stack (`v1.4.0`).
+Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) stack (`v1.4.1`).
 
 ---
 

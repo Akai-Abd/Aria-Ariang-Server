@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-22
+
+### Fixed
+- **Mobile & multi-resolution responsive layout in Nexly Live** (`645a4cf`): Moved `OPS SUITE ADDITIONS` base rules above the `@media` breakpoints, removed duplicate vertical margins on `.disk-guard-banner` and `.maint-strip`, and switched the `≤640px` mobile header to a 6-column CSS Grid so all 5 action buttons (`Tasks`, `Queue`, `History`, `Cloud`, `Theme`) and badges remain visible down to `320px` without overflow.
+- **Ops Suite drawer responsive internals** (`645a4cf`): Replaced inline `style="width:auto;"` selects with reusable responsive classes (`.ops-add-row`, `.ops-toolbar`, `.ops-toolbar-actions`, `.ops-filter-row`, `.ops-filter-group`, `.ops-select`), protected `.ops-item-hdr` badges with `flex-shrink: 0`, collapsed History KPIs cleanly on narrow phones (`≤380px` / `≤340px`), tightened short-landscape (`max-height: 520px`) drawer padding, and added `min-height: 40px` touch sizing for inputs/selects under `pointer: coarse`.
+- **Unified drawer scroll lock & `Escape` handling** (`645a4cf`): Added `syncDrawerScrollLock()` and `closeThemePanel()` so `#cloudDrawer` and `#opsDrawer` share `drawer-open` background scroll locking, close each other and `#themePanel` when opened, and both close on `Escape`.
+
 ## [1.4.0] - 2026-12-22
 
 ### Added
