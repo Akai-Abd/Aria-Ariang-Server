@@ -1173,6 +1173,18 @@
         ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
 
         /* ========== RESPONSIVE ========== */
+        @media (max-width: 1200px) {
+            .vitals-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+            .vitals-grid > .card:first-child {
+                grid-column: span 2;
+            }
+            .workspace {
+                grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr);
+            }
+        }
+
         @media (max-width: 1080px) {
             .vitals-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1181,13 +1193,177 @@
                 grid-column: span 2;
             }
             .workspace {
-                grid-template-columns: 1fr;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+            .left-col {
+                display: contents;
+            }
+            .left-col > .card:first-child {
+                order: 1;
+            }
+            .ops-card {
+                order: 2;
+                width: 100%;
+            }
+            .left-col > .card:last-child {
+                order: 3;
             }
         }
 
-        @media (max-width: 560px) {
+        @media (max-width: 768px) {
+            .theme-popover {
+                position: fixed;
+                left: 12px;
+                right: 12px;
+                top: auto;
+                bottom: calc(12px + env(safe-area-inset-bottom));
+                width: auto;
+                max-width: none;
+                z-index: 120;
+            }
+            .input, .select, .textarea {
+                font-size: 16px;
+            }
+        }
+
+        @media (max-width: 640px) {
             body {
-                padding: 10px 10px 24px;
+                padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+            }
+            .card {
+                padding: 12px 13px;
+            }
+            .header {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px;
+                padding: 10px 12px;
+            }
+            .header-actions {
+                display: contents;
+            }
+            .brand {
+                order: 0;
+            }
+            .brand-path {
+                display: none;
+            }
+            #conn-status {
+                order: 1;
+                margin-left: auto;
+            }
+            .service-group {
+                order: 2;
+                flex: 1 0 100%;
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                scrollbar-width: none;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 2px;
+            }
+            .service-group::-webkit-scrollbar {
+                display: none;
+            }
+            .service-pill {
+                flex-shrink: 0;
+            }
+            #cloudMgrBtn {
+                order: 3;
+                flex: 1;
+            }
+            .theme-wrap {
+                order: 4;
+                flex: 1;
+            }
+            #themeSwitcherBtn {
+                width: 100%;
+            }
+            .vitals-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+            .vitals-grid > .card:first-child {
+                grid-column: span 2;
+            }
+            .vital-kpi {
+                font-size: 18px;
+            }
+            .net-pair {
+                gap: 10px;
+            }
+            .chart-stage {
+                height: 168px;
+                grid-template-columns: 46px minmax(0, 1fr);
+                padding: 8px 8px 6px;
+                gap: 4px 6px;
+            }
+            .chart-y-axis {
+                font-size: 9px;
+            }
+            .chart-controls {
+                width: 100%;
+                justify-content: space-between;
+            }
+            .chart-legend {
+                width: 100%;
+                margin-right: 0;
+            }
+            .log-toolbar {
+                width: 100%;
+            }
+            .log-toolbar .segmented {
+                width: 100%;
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+            .log-divider {
+                display: none;
+            }
+            .log-toolbar > .btn {
+                flex: 1;
+            }
+            .log-box {
+                height: 210px;
+                padding: 8px 10px;
+            }
+            .log-line {
+                font-size: 11px;
+            }
+            .drawer {
+                width: 100vw;
+                border-left: none;
+            }
+            .drawer-hdr {
+                padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 12px 14px;
+            }
+            .drawer-tabs {
+                padding: 8px 14px 0;
+            }
+            .drawer-body {
+                padding: 14px max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) 14px;
+            }
+            .dest-row {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+            .dest-actions {
+                justify-content: flex-end;
+            }
+            .toast-stack {
+                left: max(12px, env(safe-area-inset-left));
+                right: max(12px, env(safe-area-inset-right));
+                bottom: max(12px, env(safe-area-inset-bottom));
+                max-width: none;
+            }
+        }
+
+        @media (max-width: 340px) {
+            .card {
+                padding: 11px 11px;
             }
             .vitals-grid {
                 grid-template-columns: minmax(0, 1fr);
@@ -1195,11 +1371,38 @@
             .vitals-grid > .card:first-child {
                 grid-column: span 1;
             }
-            .chart-stage {
-                height: 170px;
-            }
             .tracker-actions {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+
+        @media (max-height: 520px) {
+            body {
+                padding-top: max(8px, env(safe-area-inset-top));
+                padding-bottom: max(12px, env(safe-area-inset-bottom));
+            }
+            .chart-stage {
+                height: 140px;
+            }
+            .log-box {
+                height: 160px;
+            }
+            .drawer-hdr {
+                padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px 14px;
+            }
+        }
+
+        @media (pointer: coarse) {
+            .btn, .service-pill, .drawer-tab, .theme-option {
+                min-height: 40px;
+            }
+            .btn-sm, .seg-btn {
+                min-height: 36px;
+                padding-left: 10px;
+                padding-right: 10px;
+            }
+            .input, .select, .textarea {
+                font-size: 16px;
             }
         }
 
