@@ -89,6 +89,7 @@ services:
       --timeout 10m
       --contimeout 10m
       --drive-chunk-size ${RCLONE_DRIVE_CHUNK_SIZE:-32M}
+      --drive-upload-cutoff ${RCLONE_DRIVE_UPLOAD_CUTOFF:-1000T}
       --transfers ${RCLONE_TRANSFERS:-2}
       --buffer-size ${RCLONE_BUFFER_SIZE:-16M}
       --checkers ${RCLONE_CHECKERS:-4}
