@@ -10,7 +10,7 @@ Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server)
 
 - **High-Speed Downloads**: Multi-connection segmented HTTP/HTTPS/FTP/SFTP/BitTorrent downloads.
 - **Automated Multi-Cloud Uploads**: Hooks into `/config/script/upload.sh` to upload finished downloads via Rclone RC API (no Docker socket mount required).
-- **Safe Cleanup & Retries**: Uses `flock` locking, stability wait, backoff retries, and deletes local files **only** when every enabled destination succeeds.
+- **Safe Cleanup & Retries**: Uses `flock` locking, stability wait, configurable `curl` timeouts, backoff retries, post-upload `.torrent` metadata cleanup (respecting `delete-dot-torrent` in `script.conf`), and deletes local files **only** when every enabled destination succeeds.
 - **Built-in `crond` (s6 service)**:
   - `03:00` daily — `/config/script/backup.sh` (uploads sanitized config backup to cloud)
   - `04:00` daily — `/config/script/tracker.sh /config/aria2.conf RPC` (refreshes BT trackers via hardened `jq` JSON-RPC)

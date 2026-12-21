@@ -106,7 +106,7 @@ docker exec aria2-pro /config/script/backup.sh
 docker exec aria2-pro /config/script/upload.sh "" 1 "/downloads/<file_or_folder>"
 ```
 
-### 2. Rclone Cloud Sync (`rclone` — pinned `1.73`)
+### 2. Rclone Cloud Sync (`rclone` — `1.76.1`, GUI `:5580` / RC API `:5572`)
 ```bash
 # Live Rclone logs
 docker compose logs -f --tail=50 rclone
@@ -115,7 +115,7 @@ docker compose logs -f --tail=50 rclone
 docker exec rclone rclone listremotes --config="/config/rclone/rclone.conf"
 
 # View active upload queue stats & speed via RC API
-docker exec rclone sh -c 'rclone rc core/stats --rc-user="$RCLONE_RC_USER" --rc-pass="$RCLONE_RC_PASS"'
+docker exec rclone sh -c 'rclone rc core/stats --rc-addr=http://127.0.0.1:5572 --rc-user="$RCLONE_RC_USER" --rc-pass="$RCLONE_RC_PASS"'
 
 # Storage quota by provider
 docker exec rclone rclone about gdrive: --config="/config/rclone/rclone.conf"
@@ -159,6 +159,18 @@ docker exec nexly-dashboard wget -qO- http://localhost:3000/api/health
 
 # Restart dashboard
 docker compose -f docker-compose.yml restart dashboard
+```
+
+### 5. FileBrowser Quantum (`filebrowser`)
+```bash
+# Logs & healthcheck
+docker compose logs -f --tail=50 filebrowser
+docker exec filebrowser curl -fsS http://localhost:80/download/health
+
+# Repair config permissions & restart
+chmod 750 ~/Aria-Ariang-Server/filebrowser-data
+chmod 600 ~/Aria-Ariang-Server/filebrowser-data/config.yaml ~/Aria-Ariang-Server/filebrowser-data/filebrowser.sqlite 2>/dev/null || true
+docker compose -f docker-compose.yml restart filebrowser
 ```
 
 ---
@@ -208,7 +220,7 @@ free -h
 ### Network & Ports
 ```bash
 # Check listening ports (only 80 and 443 should be publicly exposed)
-sudo ss -tulpn | grep -E '80|443|6800|5572|3000'
+sudo ss -tulpn | grep -E '80|443|6800|5572|5580|3000'
 
 # Check server public IP
 curl -4 ifconfig.me

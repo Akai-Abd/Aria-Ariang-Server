@@ -51,7 +51,7 @@ After `deploy.sh` finishes, complete [Step 5 — Configure TLS Certificates & Or
 ### Step 1 — Get a Server & Point DNS
 
 1. Provision a VPS (e.g. **Oracle Cloud Always Free ARM**, Hetzner, or DigitalOcean — 1 GB RAM minimum, 2 GB+ recommended).
-2. Point your domain's **A record** (e.g., `your.domain.com`) to your server's public IP address.
+2. Point DNS **A records** (or `CNAME`) for both `your.domain.com` and `rclone.your.domain.com` to your server's public IP address.
 3. If using Cloudflare (recommended), enable the **Proxy** (orange cloud) and set SSL/TLS encryption mode to **Full (strict)**.
 
 ---
@@ -114,6 +114,7 @@ DOMAIN=your.domain.com
 # RCLONE_TRANSFERS=2
 # RCLONE_BUFFER_SIZE=16M
 # RCLONE_CHECKERS=4
+# RCLONE_DRIVE_UPLOAD_CUTOFF=1000T  # Supported in docker-compose.yml (default: 1000T)
 
 # Optional: Explicit backup target (defaults to first enabled remote + :Aria2Backups)
 # BACKUP_DEST=gdrive:Aria2Backups
@@ -127,15 +128,15 @@ DOMAIN=your.domain.com
 <a id="step-5-tls-and-auth"></a>
 ### Step 5 — Configure TLS Certificates & Origin Auth
 
-Update `server_name` in `aria2-nginx.conf` to your domain, then configure TLS and authentication:
+Update `server_name` in `aria2-nginx.conf` to match both `your.domain.com` and `rclone.your.domain.com`, then configure TLS and authentication:
 
 #### Recommended: Cloudflare Origin CA + Access + Authenticated Origin Pulls (mTLS)
-1. In Cloudflare (**SSL/TLS → Origin Server**), create an **Origin Certificate** and save to:
+1. In Cloudflare (**SSL/TLS → Origin Server**), create a **wildcard Origin Certificate** (`your.domain.com`, `*.your.domain.com`) and save to:
    - `certs/aria2.pem` (certificate)
    - `certs/aria2.key` (private key — `chmod 600 certs/aria2.key`)
 2. Download Cloudflare's **Authenticated Origin Pulls** CA certificate to `certs/authenticated_origin_pull_ca.pem` and turn on **Authenticated Origin Pulls**.
 3. In **Zero Trust → Access → Applications**:
-   - Create an application protecting `your.domain.com`.
+   - Create an application protecting `your.domain.com` and `rclone.your.domain.com`.
    - Create a second **Bypass** application for `your.domain.com/jsonrpc` (Aria2 enforces `RPC_SECRET`).
 
 #### Alternative: Direct Access (No Cloudflare)
@@ -175,9 +176,9 @@ bash check.sh
 | **AriaNg** | `https://your.domain.com/` | Cloudflare Access |
 | **Aria2 RPC** | `https://your.domain.com/jsonrpc` | Access Bypass + `RPC_SECRET` |
 | **Nexly Live Dashboard** | `https://your.domain.com/live/` | Cloudflare Access |
-| **FileBrowser** | `https://your.domain.com/download/` | Cloudflare Access + `FB_USER` / `FB_PASS` |
+| **FileBrowser Quantum** | `https://your.domain.com/download/` | Cloudflare Access + `FB_USER` / `FB_PASS` |
 | **Portainer** | `https://your.domain.com/portainer/` | Cloudflare Access + initial admin setup |
-| **Rclone Web UI** | `https://your.domain.com/rclone/` | Cloudflare Access + `RCLONE_USER` / `RCLONE_PASS` |
+| **Rclone Web GUI** | `https://rclone.your.domain.com/` (`/rclone/` redirects here) | Cloudflare Access + `RCLONE_USER` / `RCLONE_PASS` |
 
 ---
 
@@ -231,22 +232,20 @@ sudo netfilter-persistent reload
 - **Cause:** `downloads/` owned by root instead of `${PUID}:${PGID}`.
 - **Fix:**
   ```bash
-  sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone
-  chmod 750 downloads aria2 rclone
+  sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone filebrowser-data
+  chmod 750 downloads aria2 rclone filebrowser-data
   chmod 755 script
   ```
 
-### 2. FileBrowser Fails to Start or Rejects Credentials
-- **Cause:** `filebrowser.db` missing or accidentally created as a directory by Docker.
-- **Fix:** Re-run `./setup.sh` or rebuild the DB cleanly:
+### 2. FileBrowser Quantum Fails to Start or Rejects Credentials
+- **Cause:** `filebrowser-data/config.yaml` missing, misconfigured, or unreadable by `${PUID}:${PGID}`.
+- **Fix:** Re-run `./setup.sh` to seed `filebrowser-data/config.yaml` from `filebrowser-config.yaml.example` (with `minLength: 10` and your `.env` admin credentials) and repair permissions:
   ```bash
-  docker compose stop filebrowser
-  rm -rf filebrowser.db && touch filebrowser.db
-  docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser config init -d /database/filebrowser.db
-  docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser config set --minimumPasswordLength 10 -d /database/filebrowser.db
-  docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser users add "$FB_USER" "$FB_PASS" --perm.admin -d /database/filebrowser.db
-  chmod 600 filebrowser.db
+  docker compose -f docker-compose.yml stop filebrowser
+  ./setup.sh
   docker compose -f docker-compose.yml up -d filebrowser
+  docker compose -f docker-compose.yml logs --tail=50 filebrowser
+  docker exec filebrowser curl -fsS http://localhost:80/download/health
   ```
 
 ### 3. Direct-to-Origin Returns HTTP 400 ("No required SSL certificate was sent")
@@ -269,8 +268,8 @@ sudo netfilter-persistent reload
 | :--- | :--- | :---: | :---: |
 | **aria2-pro** | Download engine + `crond` (trackers & backups) | `6800` | `512m` |
 | **nginx-proxy** | Reverse proxy, TLS 1.2/1.3, AOP mTLS, AriaNg | `80`, `443` | `128m` |
-| **rclone** | Cloud sync engine & classic Web GUI (`1.73`) | `5572` | `640m` |
-| **filebrowser** | Web file manager (`PUID:PGID`) | `80` | `128m` |
+| **rclone** | Cloud sync engine & `rclone gui` (`1.76.1`) | `5580`, `5572` | `640m` |
+| **filebrowser** | FileBrowser Quantum web file manager (`PUID:PGID`) | `80` | `128m` |
 | **portainer** | Docker management UI (distroless) | `9000` | `192m` |
 | **nexly-dashboard** | Precision Obsidian monitoring UI (`PUID:PGID`) | `3000` | `256m` |
 
