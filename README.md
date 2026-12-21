@@ -9,7 +9,7 @@
 
 ### **Self-Hosted Download Station with Multi-Cloud Sync**
 
-[![Release](https://img.shields.io/badge/Release-v1.3.0-22c55e?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.3.0)
+[![Release](https://img.shields.io/badge/Release-v1.4.0-22c55e?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.4.0)
 [![MIT License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-Images-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/u/baba2580)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
@@ -323,7 +323,7 @@ docker compose -f docker-compose.yml up -d --remove-orphans
 
 Downloads, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser-data/` live on local bind mounts and are preserved across updates.
 
-To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.3.0`).
+To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.4.0`).
 
 ---
 
@@ -350,12 +350,15 @@ Oracle Cloud's Always Free tier (`VM.Standard.A1.Flex`, up to 4 OCPUs / 24 GB RA
 
 Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `dashboard/public/index.html`, zero frontend build step):
 
-- **Header bar:** service status links (`Aria2`, `Rclone`, `FileBrowser`, `Portainer`), `Cloud` drawer trigger, `Theme` switcher (4 Obsidian accent presets persisted in `localStorage` under `nexly-theme`), and live connection badge (`Live · 2s` / `Reconnecting…` / `Offline`).
+- **Header bar:** service status links (`Aria2`, `Rclone`, `FileBrowser`, `Portainer`), `Tasks`, `Queue`, `History`, and `Cloud` drawer triggers (with live queue count and quota warning badges), `Theme` switcher (4 Obsidian accent presets persisted in `localStorage` under `nexly-theme`), and live connection badge (`Live · 2s` / `Reconnecting…` / `Offline`).
+- **Disk Space Guard banner:** Monitors `DISK_PATH` via `statfs`, auto-pauses Aria2 below `DISK_GUARD_MIN_FREE_GB` (default `2`), and auto-resumes with `+0.5 GB` hysteresis when `DISK_GUARD_AUTO_RESUME=true`.
+- **Operations Slide-Over Drawer:** **Tasks** (add URL/magnet, Active/Waiting/Stopped views, Pause/Resume/Remove/Pause All/Resume All), **Upload Queue** (failed uploads + stranded `/downloads` files with Retry All, single-remote retry, and Delete), and **History** (24h/7d/all-time totals, per-remote success rate, filters, Clear).
+- **Maintenance strip:** Last-run status pills for nightly backup (`BACKUP_KEEP_DAYS`, default `14`) and tracker cron, plus **Run Backup Now** and **Refresh Trackers Now** actions (companion CLI restore via `script/restore.sh`).
 - **Vitals strip:** Network throughput (Down/Up MB/s), Host (OS + hostname), CPU load %, Memory usage, and Disk free/total.
 - **Real-Time Traffic chart:** Dual-series SVG chart with `Area`/`Bars` toggle, `60s`/`120s` history window, Peak/Avg readout, auto-scaled Y-axis, and hover tooltip.
-- **Active Operations & Tracker Health:** Grouped Aria2 downloads and Rclone uploads (with indeterminate progress support), plus Loaded/Stable tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`POST ./api/tracker-cleanup`).
+- **Active Operations & Tracker Health:** Grouped Aria2 downloads and Rclone uploads (with indeterminate progress support), real loaded-vs-NewTrackon dead tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`POST ./api/tracker-cleanup`).
 - **Upload Log Stream:** Real-time Socket.IO tail with `All`/`Info`/`Warn`/`Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear (`DELETE ./api/logs`).
-- **Cloud Slide-Over Drawer:** Tabbed interface for **Destinations** (toggle ON/OFF, Test, inline Delete), **Add**, and **rclone.conf** live editor.
+- **Cloud Slide-Over Drawer:** Tabbed interface for **Destinations** (toggle ON/OFF, Test, inline Delete, and per-remote **Cloud Quotas** with `>= 90%` warning), **Add**, and **rclone.conf** live editor.
 - **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, multi-resolution responsive layout (`320px`–`1920px+` hardened in `v1.2.1` with touch chart inspect, safe-area insets, and drawer scroll lock), and `prefers-reduced-motion` support.
 - **Tracker data source:** Fetches stable working trackers from `https://newtrackon.com/api/stable` (cached 5 minutes; `?refresh=true` bypasses cache).
 - **Safe `rclone.conf` editing:** Validates `[remote]` INI headers, creates `rclone.conf.bak`, and writes atomically with mode `0600`.
@@ -371,7 +374,20 @@ Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `d
 | `POST /api/add-trackers` | Append tracker URLs to a download (`gid`, `trackerUrls`) |
 | `POST /api/enhance-all` | Enhance active downloads with top trackers |
 | `POST /api/tracker-cleanup` | Remove dead trackers from active tasks |
-| `GET /api/tracker-health` | NewTrackon working tracker list (`?refresh=true`) |
+| `GET /api/tracker-health` | Diffs Aria2 loaded `bt-tracker` list against NewTrackon (`?refresh=true`) |
+| `GET /api/cloud/quota` | Cloud storage usage across enabled remotes (10 min cache; `?refresh=true`) |
+| `GET /api/disk-guard` | Disk space guard status and pause threshold state |
+| `GET /api/uploads/queue` | List failed queued uploads and stranded `/downloads` files |
+| `POST /api/uploads/retry` | Retry an item via Rclone RC (`relPath`, optional `destinationId`) |
+| `DELETE /api/uploads/stranded` | Safely remove a stranded local file/dir and queue entry |
+| `GET /api/history` | Transfer history ledger with 24h/7d/all-time totals and per-remote stats |
+| `DELETE /api/history` | Clear transfer history ledger (`history.jsonl`) |
+| `GET /api/tasks` | List Aria2 `active`, `waiting`, and `stopped` tasks |
+| `POST /api/tasks/add` | Add an HTTP(S)/FTP/magnet URI to Aria2 |
+| `POST /api/tasks/:action` | `pause`, `unpause`, `remove`, `remove-result`, `pause-all`, `unpause-all` |
+| `GET /api/maintenance/status` | Last-run backup & tracker log status and `backupKeepDays` |
+| `POST /api/maintenance/backup` | Trigger sanitized config backup via Rclone RC + snapshot pruning |
+| `POST /api/maintenance/trackers` | Fetch NewTrackon stable trackers and update Aria2 live |
 | `GET /api/cloud/destinations` | List configured cloud destinations |
 | `POST /api/cloud/destinations` | Add destination (`name`, `remote`, `path`, `icon`) |
 | `PUT /api/cloud/destinations/:id` | Update whitelisted fields (`name`, `remote`, `path`, `enabled`, `icon`) |

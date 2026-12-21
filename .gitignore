@@ -32,6 +32,8 @@ aria2/upload.lock
 aria2/upload.log
 aria2/tracker.log
 aria2/backup.log
+aria2/history.jsonl
+aria2/upload-queue.json
 aria2/rclone
 
 # Backups
