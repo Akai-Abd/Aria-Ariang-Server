@@ -92,7 +92,7 @@ The stack is designed for **zero-touch operation** and **low-RAM VPS stability**
 | **Region** | `eu-zurich-1` (Zurich, Switzerland) |
 | **Availability Domain** | `xoaM:EU-ZURICH-1-AD-1` |
 | **Instance Display Name** | `Ariang` |
-| **Last Recorded Public IP** | `152.67.89.254` *(verify current OCI public IP if instance changed)* |
+| **Last Recorded Public IP** | `144.24.251.98` *(verify current OCI public IP if instance changed)* |
 | **Private Subnet** | `10.0.0.0/24` |
 
 ### Compute Constraints (Free Tier)
