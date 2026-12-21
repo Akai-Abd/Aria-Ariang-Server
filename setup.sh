@@ -105,6 +105,26 @@ if [ ! -f "certs/aria2.key" ] || [ ! -f "certs/aria2.pem" ]; then
         -subj "/CN=${DOMAIN}" 2>/dev/null
 fi
 
+# Fetch Cloudflare Authenticated Origin Pulls CA if missing and enabled in aria2-nginx.conf
+AOP_CA="certs/authenticated_origin_pull_ca.pem"
+AOP_CA_URL="https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem"
+if [ ! -f "$AOP_CA" ] && grep -Eq '^[[:space:]]*ssl_client_certificate[[:space:]]+/etc/nginx/certs/authenticated_origin_pull_ca\.pem;' aria2-nginx.conf 2>/dev/null; then
+    echo "  → Fetching Cloudflare Authenticated Origin Pulls CA certificate..."
+    AOP_TMP="${AOP_CA}.tmp"
+    if command -v curl >/dev/null 2>&1 \
+        && curl -fsSL --connect-timeout 10 --max-time 30 "$AOP_CA_URL" -o "$AOP_TMP" \
+        && openssl x509 -in "$AOP_TMP" -noout >/dev/null 2>&1; then
+        mv "$AOP_TMP" "$AOP_CA"
+        chmod 644 "$AOP_CA"
+    else
+        rm -f "$AOP_TMP"
+        echo "  ⚠️ Could not download $AOP_CA (required by aria2-nginx.conf)." >&2
+        echo "     Before starting nginx-proxy, either download it manually:" >&2
+        echo "       curl -fsSL $AOP_CA_URL -o $AOP_CA" >&2
+        echo "     or comment out ssl_client_certificate / ssl_verify_client in aria2-nginx.conf (local/non-Cloudflare)." >&2
+    fi
+fi
+
 if [ -f "docker-compose.override.yml" ]; then
     echo "  ⚠️ Note: docker-compose.override.yml exists (local builds enabled)."
     echo "     Remove or pass '-f docker-compose.yml' on production servers to pull Docker Hub images."
