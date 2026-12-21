@@ -614,7 +614,8 @@ Aria-Ariang-Server/
 │   └── README.md                                  # Docker Hub overview for aria2-pro
 ├── ariang/                                        # AriaNg static UI
 ├── assets/
-│   └── banner.png                                 # Repository README banner
+│   ├── banner.png                                 # Repository telemetry hero banner
+│   └── banner-cube.png                            # Isometric server & cloud sync banner
 ├── dashboard/
 │   ├── .dockerignore
 │   ├── Dockerfile                                 # node:22-alpine, non-root USER node

@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="Aria-AriaNg Server - Self-Hosted Download Station with Multi-Cloud Sync" width="100%" style="border-radius: 12px; margin-bottom: 20px;" />
+<p align="center">
+  <img src="assets/banner.png" alt="Aria-AriaNg Server - Precision Obsidian Telemetry Banner" width="49%" />
+  <img src="assets/banner-cube.png" alt="Aria-AriaNg Server - Isometric Server Stack & Multi-Cloud Sync" width="49%" />
+</p>
 
 # Aria-AriaNg Server
 
@@ -599,7 +602,8 @@ Aria-Ariang-Server/
 │   └── README.md                   # Docker Hub overview for baba2580/aria2-pro
 ├── ariang/                         # AriaNg static SPA frontend
 ├── assets/
-│   └── banner.png                  # Repository banner
+│   ├── banner.png                  # Repository telemetry hero banner
+│   └── banner-cube.png             # Isometric server & cloud sync banner
 ├── certs/                          # Git-ignored TLS & AOP mTLS certificates
 ├── dashboard/                      # Nexly Live Dashboard (Node.js + Socket.IO)
 │   ├── Dockerfile                  # Dashboard container image
