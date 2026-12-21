@@ -79,6 +79,7 @@
             padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
         }
 
+        html.drawer-open,
         body.drawer-open {
             overflow: hidden;
         }
@@ -1196,6 +1197,7 @@
             .workspace {
                 display: flex;
                 flex-direction: column;
+                align-items: stretch;
                 gap: 12px;
             }
             .left-col {
@@ -1220,6 +1222,10 @@
             }
             #conn-status {
                 margin-left: auto;
+            }
+            .theme-popover {
+                left: 0;
+                right: auto;
             }
         }
 
@@ -2561,6 +2567,7 @@
             cloudDrawer?.classList.add('open');
             cloudDrawer?.setAttribute('aria-hidden', 'false');
             cloudBackdrop?.classList.add('open');
+            document.documentElement.classList.add('drawer-open');
             document.body.classList.add('drawer-open');
             switchCloudTab(tab);
             loadCloudDestinations();
@@ -2571,6 +2578,7 @@
             cloudDrawer?.classList.remove('open');
             cloudDrawer?.setAttribute('aria-hidden', 'true');
             cloudBackdrop?.classList.remove('open');
+            document.documentElement.classList.remove('drawer-open');
             document.body.classList.remove('drawer-open');
         }
 
