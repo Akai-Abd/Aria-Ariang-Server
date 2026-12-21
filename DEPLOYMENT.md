@@ -1,252 +1,279 @@
-# 🚀 Deployment Guide
+# Deployment Guide
 
-> **Goal**: Get Aria-AriaNg Server running on a VPS in under 5 minutes.
-> Follow the **Automated Quick Deploy** (1 command) or the detailed step-by-step guide below.
-
----
-
-## 📑 Table of Contents
-
-- [⚡ Option A: 1-Command Automated Deployment (Recommended)](#-option-a-1-command-automated-deployment-recommended)
-- [📘 Option B: Step-by-Step Manual Deployment](#-option-b-step-by-step-manual-deployment)
-  - [Step 1 — Get a Server](#step-1--get-a-server)
-  - [Step 2 — Connect to Your Server](#step-2--connect-to-your-server)
-  - [Step 3 — Clone & Run Pre-Flight Setup](#step-3--clone--run-pre-flight-setup)
-  - [Step 4 — Configure Environment (.env)](#step-4--configure-environment-env)
-  - [Step 5 — Launch Everything](#step-5--launch-everything)
-  - [Step 6 — Verify Deployment](#step-6--verify-deployment)
-  - [Step 7 — Free Let's Encrypt SSL (Optional)](#step-7--free-lets-encrypt-ssl-optional)
-  - [Step 8 — Cloud Storage Sync (Rclone)](#step-8--cloud-storage-sync-rclone)
-- [Oracle Cloud Specific Instructions](#oracle-cloud-specific-instructions)
-- [Troubleshooting & Common Fixes](#troubleshooting--common-fixes)
-- [What's Running After Deployment](#whats-running-after-deployment)
+> **Goal**: Get Aria-AriaNg Server (`v1.2.0`) running on a Linux VPS with Cloudflare Origin CA, Access auth, and Authenticated Origin Pulls (mTLS).
+> Follow the **Automated Quick Deploy** (1 command) or the step-by-step guide below.
 
 ---
 
-<a id="-option-a-1-command-automated-deployment-recommended"></a>
-## ⚡ Option A: 1-Command Automated Deployment (Recommended)
+## Table of Contents
 
-On any fresh Ubuntu or Debian VPS, paste this single command into your SSH terminal:
+- [Option A: 1-Command Automated Deployment (Recommended)](#option-a-automated-deploy)
+- [Option B: Step-by-Step Manual Deployment](#option-b-manual-deploy)
+  - [Step 1 — Get a Server & Point DNS](#step-1-server-and-dns)
+  - [Step 2 — Connect to Your Server & Install Docker](#step-2-install-docker)
+  - [Step 3 — Clone & Run Pre-Flight Setup](#step-3-setup)
+  - [Step 4 — Review Environment (.env)](#step-4-env)
+  - [Step 5 — Configure TLS Certificates & Origin Auth](#step-5-tls-and-auth)
+  - [Step 6 — Launch Stack](#step-6-launch)
+  - [Step 7 — Verify Deployment](#step-7-verify)
+  - [Step 8 — Cloud Storage Sync (Rclone)](#step-8-rclone)
+- [Oracle Cloud Specific Instructions](#oracle-cloud)
+- [Troubleshooting & Common Fixes](#troubleshooting)
+- [What's Running After Deployment](#running-services)
+
+---
+
+<a id="option-a-automated-deploy"></a>
+## Option A: 1-Command Automated Deployment (Recommended)
+
+On any fresh Ubuntu or Debian VPS, run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | bash
 ```
 
-### What this script automates:
-1. Installs system dependencies (`git`, `curl`, `apache2-utils`, `iptables-persistent`)
-2. Opens firewall ports `80` and `443` in iptables and saves them permanently
-3. Installs the latest Docker Engine & Docker Compose
-4. Clones the repository to `~/Aria-Ariang-Server`
-5. Runs `setup.sh` (pre-creates database files, fixes permissions, creates `.htpasswd` & self-signed SSL)
-6. Pulls Docker images and starts all 7 microservices
+### What `deploy.sh` automates:
+1. Installs system packages (`git`, `curl`, `apache2-utils`, `iptables-persistent`).
+2. Opens firewall ports `80` and `443` in `iptables` and saves them permanently.
+3. Installs Docker Engine and Docker Compose.
+4. Clones (or updates) the repository in `~/Aria-Ariang-Server`.
+5. Runs `./setup.sh` (creates bind mounts, generates `.env` with random secrets, seeds `aria2/aria2.conf` and `filebrowser.db`, creates `.htpasswd` and a fallback self-signed cert, sets least-privilege permissions).
+6. Pulls Docker Hub images and launches all 6 services.
+
+After `deploy.sh` finishes, complete [Step 5 — Configure TLS Certificates & Origin Auth](#step-5-tls-and-auth) before exposing your domain in production.
 
 ---
 
-<a id="-option-b-step-by-step-manual-deployment"></a>
-## 📘 Option B: Step-by-Step Manual Deployment
+<a id="option-b-manual-deploy"></a>
+## Option B: Step-by-Step Manual Deployment
 
-<a id="step-1--get-a-server"></a>
+<a id="step-1-server-and-dns"></a>
 ### Step 1 — Get a Server & Point DNS
 
-1. Get an instance (e.g. **Oracle Cloud Always Free ARM**, Hetzner, or DigitalOcean).
-2. Point your domain's **A record** (e.g., `nexly.dpdns.org`) to your server's public IP address.
+1. Provision a VPS (e.g. **Oracle Cloud Always Free ARM**, Hetzner, or DigitalOcean — 1 GB RAM minimum, 2 GB+ recommended).
+2. Point your domain's **A record** (e.g., `your.domain.com`) to your server's public IP address.
+3. If using Cloudflare (recommended), enable the **Proxy** (orange cloud) and set SSL/TLS encryption mode to **Full (strict)**.
 
 ---
 
-<a id="step-2--connect-to-your-server"></a>
+<a id="step-2-install-docker"></a>
 ### Step 2 — Connect to Your Server & Install Docker
 
 ```bash
-# Connect via SSH
 ssh -i your-key.pem ubuntu@YOUR_SERVER_IP
 
-# Install Docker
 curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER
+sudo usermod -aG docker "$USER"
 newgrp docker
 ```
 
 ---
 
-<a id="step-3--clone--run-pre-flight-setup"></a>
+<a id="step-3-setup"></a>
 ### Step 3 — Clone & Run Pre-Flight Setup
 
 ```bash
-# Clone the repository
 git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
 cd Aria-Ariang-Server
 
-# Run the automated pre-flight setup script
 chmod +x setup.sh check.sh deploy.sh
 ./setup.sh
 ```
 
-> 💡 **Why `setup.sh` is essential:**
-> It creates required database and log files before Docker runs, sets proper user/group permissions on `/downloads` so Aria2 can write files without permission errors, and initializes FileBrowser credentials.
+> **What `setup.sh` does:**
+> - Creates `certs/`, `downloads/`, `aria2/`, `rclone/`, `script/`, and file bind-mounts (`filebrowser.db`, `aria2/upload.log`, `cloud-destinations.json`).
+> - Copies `.env.example` → `.env` (if missing) and generates random secrets via `openssl rand -hex 16`.
+> - Seeds `aria2/aria2.conf` from `aria2/aria2.conf.example` with `rpc-secret` injected.
+> - Initializes `filebrowser.db` with `--minimumPasswordLength 10` and your admin user.
+> - Applies least-privilege permissions (`750` on data/config dirs, `600` on secrets, keys, DB, and logs).
 
 ---
 
-<a id="step-4--configure-environment-env"></a>
-### Step 4 — Configure Environment (.env)
+<a id="step-4-env"></a>
+### Step 4 — Review Environment (`.env`)
 
-Edit `.env` if you want to customize your domain or passwords:
+Inspect and adjust `.env` if needed (especially `TZ` and `DOMAIN`):
 
 ```bash
 nano .env
 ```
 
 ```env
-RPC_SECRET=654550              # Aria2 RPC authentication secret
-RCLONE_USER=admin              # Rclone Web GUI username
-RCLONE_PASS=654550             # Rclone Web GUI password
-FB_USER=admin                  # FileBrowser username
-FB_PASS=654550                 # FileBrowser password
-TZ=Asia/Kolkata                # Your timezone
-PUID=1001                      # Current user UID (run `id -u`)
-PGID=1001                      # Current user GID (run `id -g`)
-DOMAIN=nexly.dpdns.org         # Your domain name
+RPC_SECRET=<auto-generated-hex>
+RCLONE_USER=admin
+RCLONE_PASS=<auto-generated-hex>
+FB_USER=admin
+FB_PASS=<auto-generated-hex>
+TZ=Asia/Kolkata
+PUID=1001
+PGID=1001
+DOMAIN=your.domain.com
+
+# Optional: Rclone memory/concurrency tuning (defaults are safe for 1-2 GB RAM VPS)
+# RCLONE_DRIVE_CHUNK_SIZE=32M
+# RCLONE_TRANSFERS=2
+# RCLONE_BUFFER_SIZE=16M
+# RCLONE_CHECKERS=4
+
+# Optional: Explicit backup target (defaults to first enabled remote + :Aria2Backups)
+# BACKUP_DEST=gdrive:Aria2Backups
 ```
+
+> [!WARNING]
+> `setup.sh` rejects empty or `changeme` values for `RPC_SECRET`, `RCLONE_PASS`, and `FB_PASS`.
 
 ---
 
-<a id="step-5--launch-everything"></a>
-### Step 5 — Launch Everything
+<a id="step-5-tls-and-auth"></a>
+### Step 5 — Configure TLS Certificates & Origin Auth
+
+Update `server_name` in `aria2-nginx.conf` to your domain, then configure TLS and authentication:
+
+#### Recommended: Cloudflare Origin CA + Access + Authenticated Origin Pulls (mTLS)
+1. In Cloudflare (**SSL/TLS → Origin Server**), create an **Origin Certificate** and save to:
+   - `certs/aria2.pem` (certificate)
+   - `certs/aria2.key` (private key — `chmod 600 certs/aria2.key`)
+2. Download Cloudflare's **Authenticated Origin Pulls** CA certificate to `certs/authenticated_origin_pull_ca.pem` and turn on **Authenticated Origin Pulls**.
+3. In **Zero Trust → Access → Applications**:
+   - Create an application protecting `your.domain.com`.
+   - Create a second **Bypass** application for `your.domain.com/jsonrpc` (Aria2 enforces `RPC_SECRET`).
+
+#### Alternative: Direct Access (No Cloudflare)
+1. Place valid Let's Encrypt or self-signed certificates at `certs/aria2.pem` and `certs/aria2.key` (or mount Certbot's certs and add a `certbot` service with a reload hook).
+2. Remove or comment `ssl_client_certificate` and `ssl_verify_client on;` in `aria2-nginx.conf`.
+3. Re-enable HTTP Basic Auth (`auth_basic` / `auth_basic_user_file /etc/nginx/.htpasswd;`) — `setup.sh` already creates `.htpasswd` and `docker-compose.yml` mounts it read-only.
+
+---
+
+<a id="step-6-launch"></a>
+### Step 6 — Launch Stack
 
 ```bash
-# Remove dev override if present (uses local builds instead of Docker Hub)
-rm -f docker-compose.override.yml
-
-docker compose pull
-docker compose up -d
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d --remove-orphans
 ```
 
 > [!IMPORTANT]
-> If `docker-compose.override.yml` exists, it overrides Docker Hub image pulls with local builds — which will fail on a production server. The command above removes it before deploying.
+> Always pass `-f docker-compose.yml` on production servers if a local `docker-compose.override.yml` exists; otherwise Compose attempts local image builds instead of pulling pre-built Docker Hub images.
+
+`nginx-proxy` waits until `filebrowser` and `dashboard` pass their healthchecks before starting.
 
 ---
 
-<a id="step-6--verify-deployment"></a>
-### Step 6 — Verify Deployment
+<a id="step-7-verify"></a>
+### Step 7 — Verify Deployment
 
 ```bash
-# Check container status
 docker compose ps
-
-# Run interactive system health dashboard
-./check.sh
+bash check.sh
 ```
 
-#### Access Your Services:
-| Service | URL | Default Login |
-|:---|:---|:---|
-| **AriaNg** | `https://your.domain.com/` | `.htpasswd` credentials |
-| **Nexly Dashboard** | `https://your.domain.com/live/` | `.htpasswd` credentials |
-| **FileBrowser** | `https://your.domain.com/download/` | `FB_USER` / `FB_PASS` |
-| **Portainer** | `https://your.domain.com/portainer/` | Initial admin setup |
-| **Rclone Web UI** | `https://your.domain.com/rclone/` | `RCLONE_USER` / `RCLONE_PASS` |
+#### Service URLs
+
+| Service | URL | Authentication |
+| :--- | :--- | :--- |
+| **AriaNg** | `https://your.domain.com/` | Cloudflare Access |
+| **Aria2 RPC** | `https://your.domain.com/jsonrpc` | Access Bypass + `RPC_SECRET` |
+| **Nexly Live Dashboard** | `https://your.domain.com/live/` | Cloudflare Access |
+| **FileBrowser** | `https://your.domain.com/download/` | Cloudflare Access + `FB_USER` / `FB_PASS` |
+| **Portainer** | `https://your.domain.com/portainer/` | Cloudflare Access + initial admin setup |
+| **Rclone Web UI** | `https://your.domain.com/rclone/` | Cloudflare Access + `RCLONE_USER` / `RCLONE_PASS` |
 
 ---
 
-<a id="step-7--free-lets-encrypt-ssl-optional"></a>
-### Step 7 — Free Let's Encrypt SSL (Optional)
-
-```bash
-# Request Let's Encrypt certificate
-docker compose run --rm certbot certonly \
-  --webroot -w /var/www/certbot \
-  -d your.domain.com \
-  --email your@email.com \
-  --agree-tos --no-eff-email
-
-# Switch Nginx to production certs
-sed -i 's|ssl_certificate /etc/nginx/certs/aria2.pem;|ssl_certificate /etc/letsencrypt/live/your.domain.com/fullchain.pem;|' aria2-nginx.conf
-sed -i 's|ssl_certificate_key /etc/nginx/certs/aria2.key;|ssl_certificate_key /etc/letsencrypt/live/your.domain.com/privkey.pem;|' aria2-nginx.conf
-
-docker compose restart nginx-proxy
-```
-
----
-
-<a id="step-8--cloud-storage-sync-rclone"></a>
+<a id="step-8-rclone"></a>
 ### Step 8 — Cloud Storage Sync (Rclone)
 
-For headless VPS, authenticate Rclone on your local machine and transfer the config:
+For headless servers, authorize OAuth remotes on your local machine and transfer the config:
 
 ```bash
 # 1. On your local machine (with browser access):
 rclone config
-# (Add your Google Drive / OneDrive remote named "gdrive" or "onedrive")
 
-# 2. Copy the authorized token to the server:
+# 2. Either paste the block from ~/.config/rclone/rclone.conf into:
+#    Nexly Live (/live/) → Cloud drawer → rclone.conf tab
+#    OR copy directly via scp:
 scp ~/.config/rclone/rclone.conf ubuntu@YOUR_SERVER_IP:~/Aria-Ariang-Server/rclone/
+chmod 600 ~/Aria-Ariang-Server/rclone/rclone.conf
 
-# 3. Restart Rclone on the server:
-docker compose restart rclone dashboard
+# 3. Restart Rclone and dashboard if copied via scp:
+docker compose -f docker-compose.yml restart rclone dashboard
 ```
+
+Then add and enable destinations in the **Nexly Live Cloud drawer** (or edit `cloud-destinations.json`). Completed downloads are uploaded automatically and deleted locally **only** after every enabled destination succeeds.
 
 ---
 
-<a id="oracle-cloud-specific-instructions"></a>
+<a id="oracle-cloud"></a>
 ## Oracle Cloud Specific Instructions
 
-Oracle Cloud requires opening ports in **both** the Web Console and the OS firewall:
+Oracle Cloud requires opening ports in **both** the VCN Security List and the VM firewall:
 
-### 1. Web Console (VCN Security List)
+### 1. VCN Security List (Web Console)
 1. Go to **Networking → Virtual Cloud Networks → Default Security List**.
-2. Add Ingress Rules for `0.0.0.0/0`:
-   - Port `80` (TCP)
-   - Port `443` (TCP)
+2. Add Ingress Rules for TCP `80` and TCP `443` from `0.0.0.0/0` (or Cloudflare IP ranges).
+3. Add TCP/UDP `6888` only if you uncomment inbound BitTorrent/DHT ports in `docker-compose.yml`.
 
-### 2. OS Firewall (iptables)
+### 2. OS Firewall (`iptables`)
 ```bash
 sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
 sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
 sudo netfilter-persistent save
+sudo netfilter-persistent reload
 ```
 
 ---
 
-<a id="troubleshooting--common-fixes"></a>
+<a id="troubleshooting"></a>
 ## Troubleshooting & Common Fixes
 
 ### 1. Aria2 Download Fails (`errorCode=16: Permission denied`)
-* **Cause**: `downloads/` folder owned by root instead of the non-root container user.
-* **Fix**:
+- **Cause:** `downloads/` owned by root instead of `${PUID}:${PGID}`.
+- **Fix:**
   ```bash
-  sudo chown -R $USER:$USER ~/Aria-Ariang-Server
-  sudo chmod -R 775 downloads script aria2 rclone
+  sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone
+  chmod 750 downloads aria2 rclone
+  chmod 755 script
   ```
 
-### 2. FileBrowser Fails to Start or Shows "Wrong Credentials"
-* **Cause**: Missing `filebrowser.db` mounted as a folder or password length policy.
-* **Fix**: Run `./setup.sh` or recreate the database:
+### 2. FileBrowser Fails to Start or Rejects Credentials
+- **Cause:** `filebrowser.db` missing or accidentally created as a directory by Docker.
+- **Fix:** Re-run `./setup.sh` or rebuild the DB cleanly:
   ```bash
   docker compose stop filebrowser
   rm -rf filebrowser.db && touch filebrowser.db
-  docker run --rm -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser config init -d /database/filebrowser.db
-  docker run --rm -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser config set --minimumPasswordLength 6 -d /database/filebrowser.db
-  docker compose up -d filebrowser
+  docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser config init -d /database/filebrowser.db
+  docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser config set --minimumPasswordLength 10 -d /database/filebrowser.db
+  docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd)/filebrowser.db:/database/filebrowser.db" filebrowser/filebrowser users add "$FB_USER" "$FB_PASS" --perm.admin -d /database/filebrowser.db
+  chmod 600 filebrowser.db
+  docker compose -f docker-compose.yml up -d filebrowser
   ```
 
-### 3. Cloudflare Error 522 ("Host Error")
-* Set Cloudflare SSL/TLS encryption mode to **Full** or **Full (strict)** when using Cloudflare Origin Certificates.
-* Check that DNS A record points to your VM's public IP address.
+### 3. Direct-to-Origin Returns HTTP 400 ("No required SSL certificate was sent")
+- **Cause:** Expected behavior when `ssl_verify_client on;` (Cloudflare Authenticated Origin Pulls) is enabled.
+- **Fix:** Access the site via your Cloudflare-proxied domain and ensure **Authenticated Origin Pulls** is enabled in Cloudflare SSL/TLS → Origin Server.
+
+### 4. Cloudflare Error 522 / 526
+- Confirm Cloudflare SSL/TLS mode is **Full (strict)** and `certs/aria2.pem` + `certs/aria2.key` are valid Origin CA files matching your domain.
+- Confirm your DNS `A` record points to the VPS IP and ports `80`/`443` are open in both VCN Security List and `iptables`.
+
+### 5. Rclone Web GUI Missing Under `/rclone/`
+- Keep `rclone/rclone:1.73` pinned in `docker-compose.yml` (Rclone `1.74+` removed `--rc-web-gui` and does not support `/rclone/` subpath assets).
 
 ---
 
-<a id="whats-running-after-deployment"></a>
+<a id="running-services"></a>
 ## What's Running After Deployment
 
-| Container | Purpose | Internal Port |
-|:---|:---|:---:|
-| **aria2-pro** | Download engine (HTTP/FTP/BitTorrent) | 6800 |
-| **nginx-proxy** | Reverse proxy, SSL, authentication | 80, 443 |
-| **rclone** | Cloud storage sync engine | 5572 |
-| **filebrowser** | Web file manager | 80 |
-| **portainer** | Docker management UI | 9000 |
-| **nexly-dashboard** | Real-time monitoring dashboard | 3000 |
-| **certbot** | Automatic SSL certificate renewal | — |
+| Container | Purpose | Internal Port | Memory Limit |
+| :--- | :--- | :---: | :---: |
+| **aria2-pro** | Download engine + `crond` (trackers & backups) | `6800` | `512m` |
+| **nginx-proxy** | Reverse proxy, TLS 1.2/1.3, AOP mTLS, AriaNg | `80`, `443` | `128m` |
+| **rclone** | Cloud sync engine & classic Web GUI (`1.73`) | `5572` | `640m` |
+| **filebrowser** | Web file manager (`PUID:PGID`) | `80` | `128m` |
+| **portainer** | Docker management UI (distroless) | `9000` | `192m` |
+| **nexly-dashboard** | Precision Obsidian monitoring UI (`PUID:PGID`) | `3000` | `256m` |
 
 ---
 
-> 📖 For day-to-day management commands, see [MAINTENANCE_CHEAT_SHEET.md](MAINTENANCE_CHEAT_SHEET.md).
+> For day-to-day management commands, see [MAINTENANCE_CHEAT_SHEET.md](MAINTENANCE_CHEAT_SHEET.md).

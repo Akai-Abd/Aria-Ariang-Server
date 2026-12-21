@@ -1,19 +1,19 @@
-# 🛠️ Server & Local Maintenance Cheat Sheet (`Aria-Ariang-Server`)
+# Server & Local Maintenance Cheat Sheet (`Aria-Ariang-Server`)
 
-Comprehensive reference guide for Git synchronization, Docker operations, container management, and server administration.
-
----
-
-## 📑 Table of Contents
-1. [🔄 Git Synchronization Workflows](#-git-synchronization-workflows)
-2. [🐳 Docker Stack Management](#-docker-stack-management)
-3. [📦 Container-Specific Operational Commands](#-container-specific-operational-commands)
-4. [📜 Maintenance Scripts & Automation](#-maintenance-scripts--automation)
-5. [🖥️ Linux & Server Administration](#-linux--server-administration)
+Quick reference for Git sync, Docker operations, container management, and server administration (`v1.2.0`).
 
 ---
 
-## 🔄 Git Synchronization Workflows
+## Table of Contents
+1. [Git Synchronization Workflows](#git-synchronization-workflows)
+2. [Docker Stack Management](#docker-stack-management)
+3. [Container-Specific Operational Commands](#container-specific-operational-commands)
+4. [Maintenance Scripts & Automation](#maintenance-scripts--automation)
+5. [Linux & Server Administration](#linux--server-administration)
+
+---
+
+## Git Synchronization Workflows
 
 ### Workflow 1: Local Edits → Deploy to Server
 ```bash
@@ -28,8 +28,8 @@ git push
 ssh ubuntu@YOUR_SERVER_IP
 cd ~/Aria-Ariang-Server
 git pull
-docker compose restart                      # Quick restart
-docker compose up -d --build                # Rebuild if Dockerfiles/compose changed
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d --remove-orphans
 ```
 
 ### Workflow 2: Server Edits → Sync Back to Local
@@ -64,152 +64,152 @@ ssh ubuntu@YOUR_SERVER_IP 'cd ~/Aria-Ariang-Server && git pull && git stash pop'
 
 ---
 
-## 🐳 Docker Stack Management
+## Docker Stack Management
 
-All commands below assume you are inside `~/Aria-Ariang-Server` on the **Server Terminal**.
+Run from `~/Aria-Ariang-Server` on the **Server Terminal**. Always pass `-f docker-compose.yml` on production servers to avoid picking up a local `docker-compose.override.yml`.
 
 | Task | Command |
 | :--- | :--- |
-| **Start Stack (Background)** | `docker compose up -d` |
-| **Stop All Containers** | `docker compose down` |
-| **Restart All Containers** | `docker compose restart` |
-| **Rebuild All Containers** | `docker compose up -d --build` |
-| **View Live Status & Ports** | `docker compose ps` |
-| **View All Container Stats (RAM/CPU)** | `docker stats` |
-| **View Tail Logs (All Services)** | `docker compose logs -f --tail=50` |
-| **View Logs (Single Service)** | `docker compose logs -f --tail=50 <service_name>` |
-| **Restart Single Service** | `docker compose restart <service_name>` |
+| **Pull & Start Stack** | `docker compose -f docker-compose.yml pull && docker compose -f docker-compose.yml up -d --remove-orphans` |
+| **Stop All Containers** | `docker compose -f docker-compose.yml down` |
+| **Restart All Containers** | `docker compose -f docker-compose.yml restart` |
+| **Rebuild Locally (dev only)** | `docker compose up -d --build` |
+| **View Status & Healthchecks** | `docker compose ps` |
+| **Live RAM / CPU Stats** | `docker stats` |
+| **Tail Logs (All Services)** | `docker compose logs -f --tail=50` |
+| **Tail Logs (Single Service)** | `docker compose logs -f --tail=50 <service_name>` |
+| **Restart Single Service** | `docker compose -f docker-compose.yml restart <service_name>` |
 
-> **Available Services:** `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `dashboard`, `certbot`
+> **Available Services:** `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `dashboard`
 
 ---
 
-## 📦 Container-Specific Operational Commands
+## Container-Specific Operational Commands
 
-### 1. 🚀 Aria2 Download Engine (`aria2-pro`)
+### 1. Aria2 Download Engine (`aria2-pro`)
 ```bash
-# View live Aria2 download logs
+# Live Aria2 logs
 docker compose logs -f --tail=50 aria2-pro
 
-# View upload activity log
+# Upload, tracker & backup logs
 tail -f ~/Aria-Ariang-Server/aria2/upload.log
+tail -n 30 ~/Aria-Ariang-Server/aria2/tracker.log
+tail -n 30 ~/Aria-Ariang-Server/aria2/backup.log
 
-# Force trigger BT tracker list update
-docker exec -it aria2-pro /config/script/tracker.sh
+# Manually trigger BT tracker refresh
+docker exec aria2-pro /config/script/tracker.sh /config/aria2.conf RPC
 
-# Force trigger manual cloud upload scan
-docker exec -it aria2-pro /config/script/upload.sh
+# Manually trigger sanitized cloud config backup
+docker exec aria2-pro /config/script/backup.sh
+
+# Manually trigger upload for a specific download (<gid> <num_files> <path>)
+docker exec aria2-pro /config/script/upload.sh "" 1 "/downloads/<file_or_folder>"
 ```
 
-### 2. ☁️ Rclone Cloud Sync (`rclone`)
+### 2. Rclone Cloud Sync (`rclone` — pinned `1.73`)
 ```bash
-# View live Rclone transfers & daemon logs
+# Live Rclone logs
 docker compose logs -f --tail=50 rclone
 
-# List all configured cloud remotes
-docker exec -it rclone rclone listremotes --config="/config/rclone/rclone.conf"
+# List configured remotes
+docker exec rclone rclone listremotes --config="/config/rclone/rclone.conf"
 
-# View active upload queue stats & speed via Rclone API
-docker exec -it rclone rclone rc core/stats --rc-user="${RCLONE_USER}" --rc-pass="${RCLONE_PASS}"
+# View active upload queue stats & speed via RC API
+docker exec rclone sh -c 'rclone rc core/stats --rc-user="$RCLONE_RC_USER" --rc-pass="$RCLONE_RC_PASS"'
 
-# --- 🔍 STORAGE QUOTA CHECK BY CLOUD PROVIDER ---
-docker exec -it rclone rclone about gdrive: --config="/config/rclone/rclone.conf"     # Google Drive
-docker exec -it rclone rclone about onedrive: --config="/config/rclone/rclone.conf"   # Microsoft OneDrive
-docker exec -it rclone rclone about mega: --config="/config/rclone/rclone.conf"       # MEGA Cloud
-docker exec -it rclone rclone about dropbox: --config="/config/rclone/rclone.conf"    # Dropbox
-docker exec -it rclone rclone about pcloud: --config="/config/rclone/rclone.conf"     # pCloud
-docker exec -it rclone rclone about box: --config="/config/rclone/rclone.conf"        # Box.com
-docker exec -it rclone rclone about s3: --config="/config/rclone/rclone.conf"         # Amazon S3 / MinIO
+# Storage quota by provider
+docker exec rclone rclone about gdrive: --config="/config/rclone/rclone.conf"
+docker exec rclone rclone about onedrive: --config="/config/rclone/rclone.conf"
+docker exec rclone rclone about mega: --config="/config/rclone/rclone.conf"
+docker exec rclone rclone about dropbox: --config="/config/rclone/rclone.conf"
 
-# --- 📁 LIST REMOTE DIRECTORIES & FILES ---
-docker exec -it rclone rclone lsd gdrive: --config="/config/rclone/rclone.conf"       # List Google Drive folders
-docker exec -it rclone rclone lsd onedrive: --config="/config/rclone/rclone.conf"     # List OneDrive folders
-docker exec -it rclone rclone ls mega: --config="/config/rclone/rclone.conf"          # List MEGA files
-docker exec -it rclone rclone lsd webdav: --config="/config/rclone/rclone.conf"       # List WebDAV / Nextcloud folders
+# List remote folders
+docker exec rclone rclone lsd gdrive: --config="/config/rclone/rclone.conf"
+docker exec rclone rclone lsd onedrive: --config="/config/rclone/rclone.conf"
 
-# --- 🧪 MANUAL TEST TRANSFER TO CLOUD ---
-# Copy a test file to a remote folder with progress bar (-P)
+# Test manual transfer with progress (-P)
 docker exec -it rclone rclone copy /downloads/test.txt gdrive:/Uploads -P --config="/config/rclone/rclone.conf"
-docker exec -it rclone rclone copy /downloads/test.txt onedrive:/Uploads -P --config="/config/rclone/rclone.conf"
 
-# Run interactive Rclone setup CLI inside container
+# Interactive Rclone setup CLI
 docker exec -it rclone rclone config --config="/config/rclone/rclone.conf"
 ```
 
-### 3. 🌐 Nginx Proxy & SSL (`nginx-proxy` / `certbot`)
+### 3. Nginx Proxy & TLS (`nginx-proxy`)
 ```bash
-# Test Nginx configuration syntax
-docker exec -it nginx-proxy nginx -t
+# Validate Nginx configuration syntax
+docker exec nginx-proxy nginx -t
 
-# Reload Nginx config without downtime
-docker exec -it nginx-proxy nginx -s reload
+# Reload Nginx without downtime
+docker exec nginx-proxy nginx -s reload
 
-# Manually trigger Let's Encrypt SSL renewal
-docker compose run --rm certbot renew
+# Check Cloudflare Origin CA certificate expiration dates
+openssl x509 -in ~/Aria-Ariang-Server/certs/aria2.pem -noout -dates
+
+# Check Authenticated Origin Pulls CA certificate expiration dates
+openssl x509 -in ~/Aria-Ariang-Server/certs/authenticated_origin_pull_ca.pem -noout -dates
 ```
 
-### 4. 📊 Dashboard (`nexly-dashboard`)
+### 4. Nexly Live Dashboard (`nexly-dashboard`)
 ```bash
-# View dashboard backend logs
+# Backend logs
 docker compose logs -f --tail=50 dashboard
 
-# Restart dashboard backend
-docker compose restart dashboard
+# Health endpoint check (from inside container)
+docker exec nexly-dashboard wget -qO- http://localhost:3000/api/health
+
+# Restart dashboard
+docker compose -f docker-compose.yml restart dashboard
 ```
 
 ---
 
-## 📜 Maintenance Scripts & Automation
-
-Run these directly on the **Server Terminal**:
+## Maintenance Scripts & Automation
 
 ```bash
-# 🏥 System Health Dashboard
+# Host-side system health dashboard (trackers, disk, containers, queue, capacity, log tail)
 bash ~/Aria-Ariang-Server/check.sh
 
-# 📡 Manual BT Tracker List Update
-bash ~/Aria-Ariang-Server/script/tracker.sh
+# Pre-flight setup & permission repair
+bash ~/Aria-Ariang-Server/setup.sh
 
-# 🔄 Backup Configs to Cloud
-bash ~/Aria-Ariang-Server/script/backup.sh
+# Clean orphaned .aria2 / .torrent / empty folders (run inside aria2-pro)
+docker exec aria2-pro /config/script/clean.sh
 
-# 🧹 Clean Completed Downloads / Orphaning Files
-bash ~/Aria-Ariang-Server/script/clean.sh
-
-# 🗑️ Delete Specific File or Directory safely
-bash ~/Aria-Ariang-Server/script/delete.sh "/downloads/file_or_folder_name"
+# Delete specific downloaded item safely (run inside aria2-pro)
+docker exec aria2-pro /config/script/delete.sh "" 1 "/downloads/<file_or_folder>"
 ```
+
+### Cron Schedule Inside `aria2-pro` (s6 `crond`)
+- `03:00` daily — `/config/script/backup.sh >> /config/backup.log 2>&1`
+- `04:00` daily — `/config/script/tracker.sh /config/aria2.conf RPC >> /config/tracker.log 2>&1`
 
 ---
 
-## 🖥️ Linux & Server Administration
+## Linux & Server Administration
 
-### 💾 Disk & Storage Management
+### Disk & Storage
 ```bash
-# Check overall disk usage (Root & Mounts)
+# Overall disk usage
 df -h /
 
-# Check size of downloads folder
+# Size of downloads folder
 du -sh ~/Aria-Ariang-Server/downloads/
 
-# Clean unused Docker images & build cache (Frees SSD space)
-docker system prune -af --volumes
+# Prune unused Docker images & build cache (omits --volumes to protect portainer_data)
+docker system prune -af
 ```
 
-### 🏎️ CPU & Memory Monitoring
+### CPU & Memory
 ```bash
-# Real-time resource monitor
 htop
-
-# Quick RAM memory usage summary
 free -h
 ```
 
-### 🔌 Network & Port Inspection
+### Network & Ports
 ```bash
-# Check listening ports on server
+# Check listening ports (only 80 and 443 should be publicly exposed)
 sudo ss -tulpn | grep -E '80|443|6800|5572|3000'
 
-# Check server public IP address
+# Check server public IP
 curl -4 ifconfig.me
 ```

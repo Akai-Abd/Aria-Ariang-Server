@@ -1,22 +1,25 @@
 # Aria2 Pro (`baba2580/aria2-pro`)
 
-A high-performance **Aria2** downloader image with integrated automated **Rclone multi-cloud upload pipeline**, BitTorrent acceleration, tracker updater, and multi-architecture support (`linux/amd64`, `linux/arm64`).
+A high-performance **Aria2** image (`p3terx/aria2-pro` base) with an integrated **s6 `crond` service** for automated daily BitTorrent tracker refreshes and secret-redacted config backups, plus multi-architecture support (`linux/amd64`, `linux/arm64`).
 
-Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) turnkey stack.
-
----
-
-## ⚡ Features
-
-- 🚀 **High-Speed Downloads**: Multi-connection segmented downloads with optimized chunk sizing and disk caching.
-- ☁️ **Automated Rclone Cloud Uploads**: Automatically triggers upload scripts upon download completion to OneDrive, Google Drive, Mega, S3, WebDAV, or local targets.
-- 📡 **Built-in Tracker Auto-Update**: Fetches stable BitTorrent trackers automatically to maximize peer discovery and torrent speeds.
-- 🛡️ **Secure JSON-RPC**: Token-protected remote procedure call interface ready for AriaNg, web UIs, and extensions.
-- 🐳 **Multi-Arch**: Native builds for `amd64` (Intel/AMD) and `arm64` (Oracle Cloud Ampere A1, Raspberry Pi, AWS Graviton, Apple Silicon).
+Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) stack (`v1.2.0`).
 
 ---
 
-## 🚀 Quick Start
+## Features
+
+- **High-Speed Downloads**: Multi-connection segmented HTTP/HTTPS/FTP/SFTP/BitTorrent downloads.
+- **Automated Multi-Cloud Uploads**: Hooks into `/config/script/upload.sh` to upload finished downloads via Rclone RC API (no Docker socket mount required).
+- **Safe Cleanup & Retries**: Uses `flock` locking, stability wait, backoff retries, and deletes local files **only** when every enabled destination succeeds.
+- **Built-in `crond` (s6 service)**:
+  - `03:00` daily — `/config/script/backup.sh` (uploads sanitized config backup to cloud)
+  - `04:00` daily — `/config/script/tracker.sh /config/aria2.conf RPC` (refreshes BT trackers via hardened `jq` JSON-RPC)
+- **Secure JSON-RPC**: Token-protected RPC endpoint (`RPC_SECRET`).
+- **Multi-Arch**: Native builds for `amd64` and `arm64` (Oracle Cloud Ampere A1, Raspberry Pi, AWS Graviton).
+
+---
+
+## Quick Start
 
 ### Docker Compose (Recommended)
 
@@ -25,21 +28,28 @@ services:
   aria2-pro:
     image: baba2580/aria2-pro:latest
     container_name: aria2-pro
-    restart: always
-    user: "0:0"
-    ports:
-      - "6800:6800"
+    restart: unless-stopped
     environment:
       - RPC_SECRET=your_secret_token
       - PUID=1000
       - PGID=1000
       - TZ=UTC
+      - RCLONE_RC_URL=http://rclone:5572
+      - RCLONE_USER=admin
+      - RCLONE_PASS=your_rclone_password
+      - BACKUP_DEST=
     volumes:
       - ./aria2:/config
       - ./script:/config/script
-      - /var/run/docker.sock:/var/run/docker.sock
       - ./downloads:/downloads
       - ./cloud-destinations.json:/config/cloud-destinations.json:ro
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:6800/jsonrpc --post-data='{\"jsonrpc\":\"2.0\",\"id\":\"hc\",\"method\":\"aria2.getVersion\",\"params\":[\"token:'\"$$RPC_SECRET\"'\"]}' | grep -q '\"version\"' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 ```
 
 ### Docker CLI
@@ -52,28 +62,34 @@ docker run -d \
   -e PUID=1000 \
   -e PGID=1000 \
   -e TZ=UTC \
-  -v $(pwd)/aria2:/config \
-  -v $(pwd)/script:/config/script \
-  -v /var/run/docker.sock:/var/run/docker.sock \
-  -v $(pwd)/downloads:/downloads \
-  -v $(pwd)/cloud-destinations.json:/config/cloud-destinations.json:ro \
+  -e RCLONE_RC_URL=http://rclone:5572 \
+  -e RCLONE_USER=admin \
+  -e RCLONE_PASS=your_rclone_password \
+  -v "$(pwd)/aria2:/config" \
+  -v "$(pwd)/script:/config/script" \
+  -v "$(pwd)/downloads:/downloads" \
+  -v "$(pwd)/cloud-destinations.json:/config/cloud-destinations.json:ro" \
   baba2580/aria2-pro:latest
 ```
 
 ---
 
-## ⚙️ Environment Variables
+## Environment Variables
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `RPC_SECRET` | *(empty)* | Secret authorization token for JSON-RPC connections |
+| `RPC_SECRET` | *(required)* | Secret authorization token for JSON-RPC connections |
 | `PUID` | `1000` | User ID for file permissions |
 | `PGID` | `1000` | Group ID for file permissions |
 | `TZ` | `UTC` | Server timezone (e.g., `Asia/Kolkata`, `America/New_York`) |
+| `RCLONE_RC_URL` | `http://rclone:5572` | Rclone RC API URL used by `upload.sh` and `backup.sh` |
+| `RCLONE_USER` | *(required for uploads)* | Rclone RC username |
+| `RCLONE_PASS` | *(required for uploads)* | Rclone RC password |
+| `BACKUP_DEST` | *(optional)* | Explicit backup target (defaults to first enabled remote + `:Aria2Backups`) |
 
 ---
 
-## 🔗 Repository & Documentation
+## Repository & Documentation
 
-For complete server setup, automated installation script, and architecture details:
-👉 [https://github.com/Akai-Abd/Aria-Ariang-Server](https://github.com/Akai-Abd/Aria-Ariang-Server)
+For complete server setup, Nginx mTLS configuration, and architecture details:
+[https://github.com/Akai-Abd/Aria-Ariang-Server](https://github.com/Akai-Abd/Aria-Ariang-Server)

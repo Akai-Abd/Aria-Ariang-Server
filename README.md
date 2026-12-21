@@ -2,113 +2,98 @@
 
 <img src="assets/banner.png" alt="Aria-AriaNg Server - Self-Hosted Download Station with Multi-Cloud Sync" width="100%" style="border-radius: 12px; margin-bottom: 20px;" />
 
-# 🚀 Aria-AriaNg Server
+# Aria-AriaNg Server
 
 ### **Self-Hosted Download Station with Multi-Cloud Sync**
 
+[![Release](https://img.shields.io/badge/Release-v1.2.0-22c55e?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.2.0)
 [![MIT License](https://img.shields.io/badge/License-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Docker Hub](https://img.shields.io/badge/Docker%20Hub-Images-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/u/baba2580)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
 [![Aria2](https://img.shields.io/badge/Aria2-Pro-FF6600?style=for-the-badge&logo=aria2&logoColor=white)](https://aria2.github.io/)
 [![Nginx](https://img.shields.io/badge/Nginx-Reverse%20Proxy-009639?style=for-the-badge&logo=nginx&logoColor=white)](aria2-nginx.conf)
-[![Oracle Cloud](https://img.shields.io/badge/Oracle-Cloud%20VPS-F80000?style=for-the-badge&logo=oracle&logoColor=white)](#deploy-on-oracle-cloud-vps)
 
 <br/>
 
-> **⚡ A production-ready, fully automated download server** that fetches files via HTTP/FTP/BitTorrent,
-> syncs them to 70+ cloud providers, and gives you a beautiful real-time dashboard — all behind
-> SSL-secured Nginx with HTTP basic auth.
+> **A production-ready, automated download server** that fetches files via HTTP/HTTPS/FTP/SFTP/BitTorrent,
+> syncs completed downloads to 70+ cloud providers, and ships with the **Nexly Live (Precision Obsidian)**
+> real-time dashboard — all behind TLS 1.2/1.3 Nginx secured by Cloudflare Access and Authenticated Origin Pulls (mTLS).
 
 <br/>
 
-[![Docker](https://img.shields.io/badge/Platform-Docker-informational?style=flat-square&logo=docker&logoColor=white&color=0db7ed)](https://www.docker.com/)
-[![Node.js](https://img.shields.io/badge/Dashboard-Node.js-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Rclone](https://img.shields.io/badge/Cloud_Sync-Rclone-3b82f6?style=flat-square&logo=rclone&logoColor=white)](https://rclone.org/)
-[![SSL](https://img.shields.io/badge/SSL-Let's%20Encrypt-FFD700?style=flat-square&logo=letsencrypt&logoColor=black)](https://letsencrypt.org/)
-[![Status](https://img.shields.io/badge/Status-Production%20Ready-22c55e?style=flat-square)](#features)
+[![Platform](https://img.shields.io/badge/Platform-amd64%20%7C%20arm64-0db7ed?style=flat-square&logo=docker&logoColor=white)](https://hub.docker.com/u/baba2580)
+[![Dashboard](https://img.shields.io/badge/Dashboard-Node.js%20%2B%20Socket.IO-339933?style=flat-square&logo=node.js&logoColor=white)](dashboard/README.md)
+[![Rclone](https://img.shields.io/badge/Cloud%20Sync-Rclone%201.73-3b82f6?style=flat-square&logo=rclone&logoColor=white)](https://rclone.org/)
+[![TLS](https://img.shields.io/badge/Edge%20Security-Cloudflare%20Origin%20CA%20%2B%20mTLS-F38020?style=flat-square&logo=cloudflare&logoColor=white)](#security-architecture)
 
 </div>
 
 ---
 
-## 📑 Table of Contents
+## Table of Contents
 
-- [✨ Features](#features)
-- [🏗️ Architecture](#architecture)
-- [🧩 Stack Components](#stack-components)
-- [🌐 Services & Access](#services--access)
-- [📋 Prerequisites](#prerequisites)
-- [📘 Deployment Guide](#deployment-guide)
-- [⚡ Quick Start](#quick-start)
-- [🐳 Deploy with Docker Hub](#deploy-with-docker-hub)
-- [☁️ Deploy on Oracle Cloud VPS](#deploy-on-oracle-cloud-vps)
-- [☁️ Multi-Cloud Upload](#multi-cloud-upload)
-- [⚙️ Configuration Reference](#configuration-reference)
-- [🤖 Automated Features](#automated-features)
-- [🔧 Maintenance & Commands](#maintenance--commands)
-- [🛡️ Security Architecture](#security-architecture)
-- [🗂️ Project Structure](#project-structure)
-- [📜 License](#license)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Stack Components](#stack-components)
+- [Services & Access](#services--access)
+- [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
+- [Deploy with Docker Hub](#deploy-with-docker-hub)
+- [Deploy on Oracle Cloud VPS](#deploy-on-oracle-cloud-vps)
+- [Nexly Live Dashboard (`/live/`)](#nexly-live-dashboard)
+- [Multi-Cloud Upload](#multi-cloud-upload)
+- [Configuration Reference](#configuration-reference)
+- [Automated Features](#automated-features)
+- [Maintenance & Commands](#maintenance--commands)
+- [Security Architecture](#security-architecture)
+- [Project Structure](#project-structure)
+- [License](#license)
 
 ---
 
 <a id="features"></a>
-## ✨ Features
+## Features
 
 <table>
 <tr>
 <td width="50%">
 
-### 🔽 Multi-Protocol Downloads
-> **HTTP, HTTPS, FTP, SFTP, BitTorrent & Magnet Links** — all managed effortlessly through a single high-performance web interface.
+### Multi-Protocol Downloads
+HTTP, HTTPS, FTP, SFTP, BitTorrent, and Magnet links managed through **AriaNg** backed by `baba2580/aria2-pro`.
 
 </td>
 <td width="50%">
 
-### ☁️ Multi-Cloud Sync
-> **Automatic Cloud Uploads** to OneDrive, Google Drive, Dropbox, MEGA, Amazon S3, and **70+ cloud providers** powered by Rclone.
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### 📊 Real-Time Dashboard
-> **Live Monitoring Dashboard** with real-time download/upload speeds, active connections, server RAM/CPU, disk usage, and cloud capacity via WebSocket.
-
-</td>
-<td width="50%">
-
-### 🔒 Enterprise SSL + Auth
-> **Automated Let's Encrypt Certificates** with auto-renewal and mandatory HTTP Basic Authentication protecting all routes.
+### Resilient Multi-Cloud Sync
+Automatic post-download uploads to OneDrive, Google Drive, Dropbox, MEGA, S3, and 70+ providers via **Rclone 1.73** with `flock` locking, retry backoff, and safe cleanup (local files are deleted **only** when every enabled destination succeeds).
 
 </td>
 </tr>
 <tr>
 <td width="50%">
 
-### 🐳 Fully Dockerized Stack
-> **One-Command Deployment** with Docker Compose orchestrating 7 microservices with zero manual server configuration.
+### Nexly Live Dashboard (`/live/`)
+**Precision Obsidian** real-time monitoring UI with dual-series SVG traffic chart (`Area`/`Bars`, `60s`/`120s`), host vitals, grouped active transfers, filterable log stream, tracker health controls, and a tabbed Cloud slide-over drawer.
 
 </td>
 <td width="50%">
 
-### 🧹 Automated Cleanup
-> **Post-Upload File Hygiene** automatically purges `.aria2` temp files, `.torrent` metadata, and empty directories upon cloud sync completion.
+### Edge Auth + Origin mTLS
+Nginx runs TLS 1.2/1.3 with HTTP/2 behind **Cloudflare Origin CA**, **Cloudflare Access** edge auth, and **Authenticated Origin Pulls (mTLS)** to block direct-to-origin traffic. `/jsonrpc` bypasses Access and enforces `RPC_SECRET`.
 
 </td>
 </tr>
 <tr>
 <td width="50%">
 
-### 📡 Daily BT Tracker Updates
-> **Auto-Refreshing BitTorrent Trackers** updated daily at 4 AM from top community-maintained tracker repositories.
+### Low-RAM VPS Tuned
+Docker Compose enforces per-container memory caps (~1.8 GB total ceiling), `json-file` log rotation (`10m` × `3`), healthchecks, and configurable Rclone memory/concurrency limits via `.env`.
 
 </td>
 <td width="50%">
 
-### 💾 Cloud Config Backups
-> **Automated Disaster Recovery** backing up your system configuration files to cloud storage daily at 3 AM.
+### Automated Maintenance
+Built-in `crond` (s6 service inside `aria2-pro`) refreshes BitTorrent trackers daily at 4:00 AM and uploads secret-redacted config backups daily at 3:00 AM.
 
 </td>
 </tr>
@@ -117,471 +102,263 @@
 ---
 
 <a id="architecture"></a>
-## 🏗️ Architecture
+## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        NGINX REVERSE PROXY                          │
-│                  (SSL termination + Basic Auth)                      │
-│       :80 (HTTP→HTTPS)         :443 (HTTPS)                        │
-├─────────┬──────────┬──────────┬───────────┬─────────────────────────┤
-│    /    │ /jsonrpc  │/download │/portainer │  /live     /rclone     │
-│         │          │          │           │                         │
-│ AriaNg  │ Aria2    │ File     │ Portainer │  Nexly     Rclone      │
-│  (SPA)  │   RPC    │ Browser  │    UI     │ Dashboard  Web GUI     │
-└────┬────┴────┬─────┴────┬─────┴─────┬─────┴─────┬───────┬──────────┘
-     │         │          │           │           │       │
-     │    ┌────▼────┐  ┌──▼────┐  ┌───▼───┐  ┌───▼───┐   │
-     │    │ Aria2   │  │ File  │  │Portai-│  │ Nexly │   │
-     │    │  Pro    │  │Browser│  │ner CE │  │  Dash │   │
-     │    │ :6800   │  │  :80  │  │ :9000 │  │ :3000 │   │
-     │    └────┬────┘  └───────┘  └───────┘  └───┬───┘   │
-     │         │                                  │       │
-     │         │  ┌─────────────┐                 │       │
-     │         └──►  Downloads  ◄─────────────────┘       │
-     │            │   Volume    │                          │
-     │            └──────┬──────┘                          │
-     │                   │                                 │
-     │            ┌──────▼──────┐                          │
-     │            │   Rclone    ◄──────────────────────┘
-     │            │   :5572     │
-     │            └──────┬──────┘
-     │                   │
-     │     ┌─────────────▼─────────────┐
-     │     │     Cloud Providers       │
-     │     │  OneDrive │ Google Drive  │
-     │     │  Dropbox  │ MEGA │ S3    │
-     │     │     + 70 more via Rclone  │
-     │     └───────────────────────────┘
-     │
-     │            ┌────────────┐
-     └────────────► Certbot    │
-                   │ (SSL Auto) │
-                   └────────────┘
+                     ┌────────────────────────────────────────┐
+                     │          Cloudflare Edge               │
+                     │  Access Auth (UI) · Bypass (/jsonrpc)  │
+                     │       Origin CA TLS + AOP mTLS         │
+                     └───────────────────┬────────────────────┘
+                                         │ :80 (→301 HTTPS)  :443 (HTTPS/HTTP2)
+┌────────────────────────────────────────▼────────────────────────────────────┐
+│                          nginx-proxy (alpine)                               │
+│         Security headers · gzip · client_max_body_size 10G                  │
+├────────┬──────────┬───────────┬─────────────┬──────────────┬────────────────┤
+│   /    │ /jsonrpc │ /download │  /portainer │    /live     │    /rclone     │
+│        │          │           │ (+/locales) │ (+/socket.io)│                │
+│ AriaNg │  Aria2   │FileBrowser│  Portainer  │ Nexly Live   │ Rclone Web GUI │
+│ (SPA)  │   RPC    │    :80    │    :9000    │    :3000     │     :5572      │
+└────────┴────┬─────┴─────┬─────┴─────────────┴──────┬───────┴────────┬───────┘
+              │           │                          │                │
+         ┌────▼────┐      │                          │           ┌────▼────┐
+         │aria2-pro│      └──────────┐    ┌──────────┘           │ rclone  │
+         │  :6800  │                 │    │                      │  1.73   │
+         │ (+crond)├────────────────►│    │◄────────────────────►│  :5572  │
+         └────┬────┘                 ▼    ▼                      └────┬────┘
+              │               ┌──────────────────┐                    │
+              └──────────────►│   ./downloads    │                    │
+                              └──────────────────┘                    │
+                                                          ┌───────────▼───────────┐
+                                                          │    Cloud Providers    │
+                                                          │ OneDrive · GDrive · S3│
+                                                          │ Dropbox · MEGA · +70  │
+                                                          └───────────────────────┘
 ```
+
+All 6 services run on the isolated `aria2-net` Docker bridge network. Only ports `80` and `443` are published by default (inbound BitTorrent/DHT port `6888` TCP/UDP is commented out in `docker-compose.yml`).
 
 ---
 
 <a id="stack-components"></a>
-## 🧩 Stack Components
+## Stack Components
 
-| Component | Container Image | Primary Purpose |
-| :--- | :--- | :--- |
-| 🔽 **Aria2 Pro** | [`baba2580/aria2-pro`](https://hub.docker.com/r/baba2580/aria2-pro) | High-speed multi-threaded download engine |
-| 🎨 **AriaNg** | `nginx:alpine` (static) | Modern web GUI frontend for Aria2 RPC |
-| ☁️ **Rclone** | `rclone/rclone` | Multi-cloud transfer and sync engine |
-| 📁 **FileBrowser** | `filebrowser/filebrowser` | Web-based file manager & previewer |
-| 🐳 **Portainer** | `portainer/portainer-ce:lts` | Visual container management dashboard |
-| 🌐 **Nginx** | `nginx:alpine` | Reverse proxy, SSL termination & HTTP Basic Auth |
-| 📊 **Nexly Dashboard** | [`baba2580/nexly-dashboard`](https://hub.docker.com/r/baba2580/nexly-dashboard) | Real-time WebSocket monitoring & cloud manager |
-| 🔐 **Certbot** | `certbot/certbot` | Automated Let's Encrypt SSL certificate issuance |
+| Service | Container Image | Memory Limit | Primary Purpose |
+| :--- | :--- | :---: | :--- |
+| **aria2-pro** | [`baba2580/aria2-pro:latest`](https://hub.docker.com/r/baba2580/aria2-pro) | `512m` | High-speed download engine + `crond` (trackers & backups) |
+| **nginx-proxy** | `nginx:alpine` | `128m` | Reverse proxy, TLS termination, mTLS, AriaNg static hosting |
+| **rclone** | `rclone/rclone:1.73` | `640m` | Multi-cloud sync engine & classic RC Web GUI |
+| **filebrowser** | `filebrowser/filebrowser` | `128m` | Web file manager & downloader (`PUID:PGID`, baseurl `/download`) |
+| **portainer** | `portainer/portainer-ce:lts` | `192m` | Container & log management UI (distroless) |
+| **dashboard** | [`baba2580/nexly-dashboard:latest`](https://hub.docker.com/r/baba2580/nexly-dashboard) | `256m` | Nexly Live WebSocket dashboard & cloud manager (`PUID:PGID`) |
+
+> [!NOTE]
+> **Why `rclone/rclone:1.73` is pinned:** Rclone 1.74+ removed `--rc-web-gui`, and its newer `rclone gui` uses root `/assets/` paths that do not support subpath hosting under `/rclone/`.
+
+> [!NOTE]
+> **Why Certbot is omitted:** Production uses a **Cloudflare Origin CA** certificate (valid through 2040) with Authenticated Origin Pulls. If you stop proxying through Cloudflare, add a `certbot` service with a reload hook for `nginx-proxy` and disable `ssl_verify_client on`.
 
 ---
 
 <a id="services--access"></a>
-## 🌐 Services & Access
+## Services & Access
 
-> [!NOTE]
-> All web routes are secured behind **HTTP Basic Authentication** (`.htpasswd`). Insecure HTTP requests on port 80 are automatically upgraded to **HTTPS** on port 443.
+All HTTP requests on port `80` redirect permanently (`301`) to HTTPS on port `443`.
 
-| Service | Public Route | Port | Authentication | Description |
-| :--- | :--- | :---: | :---: | :--- |
-| 🎨 **AriaNg Web UI** | `/` | `443` | Basic Auth | Complete download station control center |
-| ⚡ **Aria2 RPC Endpoint** | `/jsonrpc` | `443` | RPC Secret | WebSocket RPC API for desktop/mobile clients |
-| 📊 **Nexly Dashboard** | `/live/` | `443` | Basic Auth | Real-time server health & cloud destinations GUI |
-| 📁 **FileBrowser** | `/download/` | `443` | Basic Auth + Web UI | Direct file manager to browse & stream downloads |
-| 🐳 **Portainer UI** | `/portainer/` | `443` | Basic Auth + Portainer | Full Docker container & log management |
-| ☁️ **Rclone Web GUI** | `/rclone/` | `443` | Basic Auth + Rclone | Advanced cloud remote management |
+| Service | Route | Auth Layer | Description |
+| :--- | :--- | :--- | :--- |
+| **AriaNg Web UI** | `/` | Cloudflare Access | Download station frontend (static assets cached 30d) |
+| **Aria2 RPC** | `/jsonrpc` | Access Bypass + `RPC_SECRET` | HTTP/WebSocket JSON-RPC endpoint for remote clients |
+| **Nexly Live Dashboard** | `/live/` | Cloudflare Access | Real-time metrics, logs, tracker health & cloud manager |
+| **Socket.IO** | `/socket.io/` | Cloudflare Access | Live event stream for Nexly Live |
+| **FileBrowser** | `/download/` | Cloudflare Access + FileBrowser | Browse, upload (up to `10G`), and download files |
+| **Portainer CE** | `/portainer/` | Cloudflare Access + Portainer | Docker stack management (`/locales/` proxied for i18next) |
+| **Rclone Web GUI** | `/rclone/` | Cloudflare Access + Rclone RC | Classic Web GUI for managing cloud remotes |
 
 ---
 
 <a id="prerequisites"></a>
-## 📋 Prerequisites
+## Prerequisites
 
-| Requirement | Minimum Specification | Recommended Specification |
+| Requirement | Minimum | Recommended |
 | :--- | :--- | :--- |
-| **Operating System** | Ubuntu 20.04 LTS / Debian 11 | Ubuntu 22.04 LTS / Oracle Linux 8+ |
+| **OS** | Ubuntu 20.04 / Debian 11 | Ubuntu 22.04+ / Oracle Linux 8+ |
 | **RAM** | 1 GB | 2 GB+ |
-| **Storage** | 20 GB free disk space | 50 GB+ High-speed NVMe SSD |
-| **Docker** | Engine v20.10+ | Latest Stable Docker Engine |
-| **Docker Compose** | v2.0+ | Latest Docker Compose Plugin |
-| **Domain Name** | Any domain with DNS `A Record` | Cloudflare / DDNS supported |
-| **Network Ports** | Ports `80` and `443` open | Standard HTTP/HTTPS inbound |
-
----
-
-<a id="deployment-guide"></a>
-## 📘 Deployment Guide
-
-> [!TIP]
-> **First time deploying?** Follow the step-by-step **[Deployment Guide](DEPLOYMENT.md)** — it covers everything from getting a server to verifying your deployment, with detailed explanations for each step.
->
-> The Quick Start below is a condensed reference for experienced users.
+| **Storage** | 20 GB free | 50 GB+ SSD/NVMe |
+| **Docker & Compose** | Engine 20.10+, Compose v2+ | Latest stable |
+| **Domain & DNS** | Domain with `A` record | Proxied through Cloudflare (Origin CA + Access + AOP) |
+| **Firewall Ports** | TCP `80`, `443` | Optional TCP/UDP `6888` for inbound BitTorrent/DHT |
 
 ---
 
 <a id="quick-start"></a>
-## ⚡ Quick Start
+## Quick Start
 
-### Option 1: One-Command Automated Deployment (Recommended)
+> [!TIP]
+> First time deploying? See the full step-by-step **[Deployment Guide](DEPLOYMENT.md)** (and note the Cloudflare Origin CA + mTLS notes below).
 
-On any fresh Ubuntu or Debian VPS:
+### Option 1: Automated Fresh VPS Deploy
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | bash
 ```
 
----
-
-### Option 2: Fast Manual Setup with `setup.sh`
+### Option 2: Manual Setup with `setup.sh`
 
 ```bash
 # 1. Clone the repository
 git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
 cd Aria-Ariang-Server
 
-# 2. Run pre-flight setup (pre-creates DBs, sets 775 permissions, generates certs)
+# 2. Initialize directories, .env (with random secrets), aria2.conf, FileBrowser DB, and permissions
 chmod +x setup.sh check.sh deploy.sh
 ./setup.sh
 
-# 3. Launch stack
-docker compose up -d
-```
+# 3. Configure certificates & Nginx server_name (see below), then launch
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d --remove-orphans
 
-> Pre-built images are pulled automatically from [Docker Hub](https://hub.docker.com/u/baba2580). No `--build` flag needed.
-
-### <kbd>Step 4</kbd> — Issue Production Let's Encrypt SSL (Optional)
-
-```bash
-
-# Obtain official SSL certificate via Certbot
-docker compose run --rm certbot certonly \
-  --webroot -w /var/www/certbot \
-  -d your.domain.com \
-  --email your@email.com \
-  --agree-tos --no-eff-email
-
-# Update Nginx config to point to Let's Encrypt certificates
-nano aria2-nginx.conf
-# Set:
-#   ssl_certificate /etc/letsencrypt/live/your.domain.com/fullchain.pem;
-#   ssl_certificate_key /etc/letsencrypt/live/your.domain.com/privkey.pem;
-
-# Reload Nginx
-docker compose restart nginx-proxy
-```
-
-### <kbd>Step 5</kbd> — Verify Deployment Status
-
-```bash
-# Check container status
-docker compose ps
-
-# Run health check diagnostic
+# 4. Verify deployment health
 bash check.sh
 ```
+
+Passing `-f docker-compose.yml` ensures pre-built Docker Hub images are pulled even if a local `docker-compose.override.yml` exists.
 
 ---
 
 <a id="deploy-with-docker-hub"></a>
-## 🐳 Deploy with Docker Hub
+## Deploy with Docker Hub
 
-> [!TIP]
-> This project publishes **pre-built, multi-architecture Docker images** to Docker Hub. You don't need to build anything — just pull and run.
-
-### Docker Hub Images
+Multi-arch (`linux/amd64`, `linux/arm64`) images are built and published automatically on `v*` tag pushes via [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
 
 | Image | Architectures | Docker Hub |
 | :--- | :---: | :--- |
 | `baba2580/aria2-pro` | `amd64` / `arm64` | [hub.docker.com/r/baba2580/aria2-pro](https://hub.docker.com/r/baba2580/aria2-pro) |
 | `baba2580/nexly-dashboard` | `amd64` / `arm64` | [hub.docker.com/r/baba2580/nexly-dashboard](https://hub.docker.com/r/baba2580/nexly-dashboard) |
 
-> The remaining 5 services (`nginx:alpine`, `rclone/rclone`, `filebrowser/filebrowser`, `portainer/portainer-ce:lts`, `certbot/certbot`) are official images pulled directly from Docker Hub — no custom build needed.
+### Step 1 — Configure `.env`
 
----
-
-### <kbd>Step 1</kbd> — Clone the Repository
-
-The repo contains configuration files, scripts, and the AriaNg web frontend that Docker containers need via volume mounts.
+Running `./setup.sh` copies `.env.example` → `.env` and automatically generates random secrets (`openssl rand -hex 16`) for `RPC_SECRET`, `RCLONE_PASS`, and `FB_PASS`. You can also copy it manually:
 
 ```bash
-git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
-cd Aria-Ariang-Server
-```
-
-### <kbd>Step 2</kbd> — Configure Environment
-
-```bash
-# Copy template and edit with your values
 cp .env.example .env
 nano .env
 ```
 
-Set each variable:
-
 ```env
-RPC_SECRET=your_secure_rpc_secret       # Aria2 RPC token (used by AriaNg to connect)
-RCLONE_USER=admin                        # Rclone Web GUI username
-RCLONE_PASS=your_secure_password         # Rclone Web GUI password
-FB_USER=admin                            # FileBrowser username
-FB_PASS=your_secure_password             # FileBrowser password
-TZ=Asia/Kolkata                          # Your server timezone
-PUID=1001                                # Linux User ID for file permissions
-PGID=1001                                # Linux Group ID for file permissions
-DOMAIN=your.domain.com                   # Your domain name
+RPC_SECRET=your_secure_rpc_secret
+RCLONE_USER=admin
+RCLONE_PASS=your_secure_password
+FB_USER=admin
+FB_PASS=your_secure_password
+TZ=Asia/Kolkata
+PUID=1001
+PGID=1001
+DOMAIN=your.domain.com
+
+# Optional: Rclone memory/concurrency tuning (defaults are safe for 1-2 GB RAM VPS)
+# RCLONE_DRIVE_CHUNK_SIZE=32M
+# RCLONE_TRANSFERS=2
+# RCLONE_BUFFER_SIZE=16M
+# RCLONE_CHECKERS=4
+
+# Optional: Explicit backup destination (defaults to first enabled remote + :Aria2Backups)
+# BACKUP_DEST=gdrive:Aria2Backups
 ```
 
-### <kbd>Step 3</kbd> — Set Up HTTP Basic Authentication
+> [!WARNING]
+> `setup.sh` refuses to continue if `RPC_SECRET`, `RCLONE_PASS`, or `FB_PASS` are empty or left as `changeme`. FileBrowser is initialized with `--minimumPasswordLength 10`.
 
-This password protects all web routes (AriaNg, Dashboard, FileBrowser, Portainer, Rclone).
+### Step 2 — Set Up TLS Certificates & Origin Auth
+
+Update `server_name` in `aria2-nginx.conf` to match your domain, then place your TLS files under `certs/`:
+
+- **Recommended (Cloudflare proxied — matches default `aria2-nginx.conf`):**
+  1. Generate a **Cloudflare Origin CA** certificate and save to `certs/aria2.pem` and `certs/aria2.key` (`chmod 600 certs/aria2.key`).
+  2. Download Cloudflare's **Authenticated Origin Pulls** CA certificate to `certs/authenticated_origin_pull_ca.pem` and enable **Authenticated Origin Pulls** in Cloudflare SSL/TLS → Origin Server.
+  3. Create a **Cloudflare Access** application protecting your domain, plus a Bypass policy for `/jsonrpc` (which enforces Aria2's `RPC_SECRET`).
+- **Without Cloudflare (direct access):**
+  1. Use Let's Encrypt / self-signed certificates in `certs/aria2.pem` and `certs/aria2.key` (or mount Certbot certs).
+  2. Remove/comment `ssl_client_certificate` and `ssl_verify_client on;` in `aria2-nginx.conf`.
+  3. Re-enable `auth_basic` / `auth_basic_user_file /etc/nginx/.htpasswd;` (generated by `setup.sh` and mounted read-only at `/etc/nginx/.htpasswd`).
+
+### Step 3 — Start & Verify
 
 ```bash
-# Install htpasswd utility (one-time)
-sudo apt install apache2-utils -y
-
-# Create password file — replace 'admin' and 'yourpassword' with your credentials
-htpasswd -cb .htpasswd admin yourpassword
-```
-
-### <kbd>Step 4</kbd> — Generate SSL Certificate
-
-Nginx requires an SSL certificate to start. Create a temporary self-signed one first:
-
-```bash
-mkdir -p certs
-openssl req -x509 -nodes -days 365 \
-  -newkey rsa:2048 \
-  -keyout certs/aria2.key \
-  -out certs/aria2.pem \
-  -subj "/CN=your.domain.com"
-```
-
-> [!NOTE]
-> After deployment, you'll replace this with a real Let's Encrypt certificate via Certbot (Step 6).
-
-### <kbd>Step 5</kbd> — Deploy
-
-```bash
-docker compose up -d
-```
-
-Docker will automatically:
-1. **Pull** `baba2580/aria2-pro:latest` and `baba2580/nexly-dashboard:latest` from Docker Hub
-2. **Pull** `nginx:alpine`, `rclone/rclone`, `filebrowser/filebrowser`, `portainer/portainer-ce:lts`, `certbot/certbot`
-3. **Start** all 7 containers on an isolated Docker bridge network
-4. **Expose** only ports `80` and `443` to the internet
-
-```
-Expected output:
- ✔ Network aria2-net             Created
- ✔ Container aria2-pro           Started
- ✔ Container nginx-proxy         Started
- ✔ Container rclone              Started
- ✔ Container filebrowser         Started
- ✔ Container portainer           Started
- ✔ Container nexly-dashboard     Started
- ✔ Container certbot             Started
-```
-
-### <kbd>Step 6</kbd> — Get Real SSL Certificate
-
-Once containers are running and your domain's DNS `A` record points to your server IP:
-
-```bash
-# Request Let's Encrypt certificate
-docker compose run --rm certbot certonly \
-  --webroot -w /var/www/certbot \
-  -d your.domain.com \
-  --email your@email.com \
-  --agree-tos --no-eff-email
-
-# Update Nginx to use the real certificate
-nano aria2-nginx.conf
-```
-
-Change the SSL lines to:
-
-```nginx
-ssl_certificate /etc/letsencrypt/live/your.domain.com/fullchain.pem;
-ssl_certificate_key /etc/letsencrypt/live/your.domain.com/privkey.pem;
-```
-
-Then reload Nginx:
-
-```bash
-docker compose restart nginx-proxy
-```
-
-### <kbd>Step 7</kbd> — Verify Everything Works
-
-```bash
-# Check all containers are running
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d --remove-orphans
 docker compose ps
-
-# Run the built-in health check
 bash check.sh
 ```
 
-Access your services at:
+`nginx-proxy` waits until `filebrowser` and `dashboard` pass their healthchecks before starting.
 
-| Service | URL |
-| :--- | :--- |
-| **AriaNg** (Download UI) | `https://your.domain.com/` |
-| **Nexly Dashboard** | `https://your.domain.com/live/` |
-| **FileBrowser** | `https://your.domain.com/download/` |
-| **Portainer** | `https://your.domain.com/portainer/` |
-| **Rclone Web GUI** | `https://your.domain.com/rclone/` |
-
----
-
-### Updating to a New Version
-
-When a new release is published, update your deployment:
+### Updating
 
 ```bash
 cd Aria-Ariang-Server
-
-# Pull latest config changes
 git pull
-
-# Pull latest Docker Hub images and restart
-docker compose pull
-docker compose up -d
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d --remove-orphans
 ```
 
-> [!NOTE]
-> Your downloads, configurations, rclone tokens, and cloud destinations are stored in local volumes — they are **never affected** by image updates.
+Downloads, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser.db` live on local bind mounts and are preserved across updates.
 
----
-
-### Pinning a Specific Version
-
-To lock your deployment to a specific release instead of `latest`:
-
-```bash
-# Edit docker-compose.yml
-nano docker-compose.yml
-
-# Change:
-#   image: baba2580/aria2-pro:latest
-# To:
-#   image: baba2580/aria2-pro:1.0.0
-#
-# Same for nexly-dashboard
-```
-
-Available tags are listed at:
-- [baba2580/aria2-pro tags](https://hub.docker.com/r/baba2580/aria2-pro/tags)
-- [baba2580/nexly-dashboard tags](https://hub.docker.com/r/baba2580/nexly-dashboard/tags)
+To pin a specific release instead of `latest`, replace `:latest` on `baba2580/aria2-pro` and `baba2580/nexly-dashboard` in `docker-compose.yml` with a version tag (e.g. `:1.2.0`).
 
 ---
 
 <a id="deploy-on-oracle-cloud-vps"></a>
-## ☁️ Deploy on Oracle Cloud VPS
+## Deploy on Oracle Cloud VPS
 
-> [!IMPORTANT]
-> Oracle Cloud Infrastructure (OCI) offers an **Always Free** tier with ARM-based `VM.Standard.A1.Flex` instances (4 OCPUs, 24 GB RAM, 200 GB Storage) — ideal for hosting this entire suite.
+Oracle Cloud's Always Free tier (`VM.Standard.A1.Flex`, up to 4 OCPUs / 24 GB RAM / 200 GB storage on ARM64) works out of the box with our `linux/arm64` images.
 
-### <kbd>Step 1</kbd> — Provision Oracle Cloud Instance
+1. **Provision VM:** Ubuntu 22.04+ or Oracle Linux 8+, `VM.Standard.A1.Flex`, boot volume 50 GB+.
+2. **Open ports in VCN Security List:** Ingress TCP `80` and `443` from `0.0.0.0/0` (or Cloudflare IP ranges). Add TCP/UDP `6888` only if enabling inbound BitTorrent peers.
+3. **Open OS firewall:**
+   ```bash
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+   sudo netfilter-persistent reload
+   ```
+4. **Deploy:** run Option 1 or Option 2 from [Quick Start](#quick-start).
 
-1. Log into [cloud.oracle.com](https://cloud.oracle.com/)
-2. Navigate to **Compute → Instances → Create Instance**
-3. Configure the VM specifications:
-   - **Image**: Ubuntu 22.04 Minimal or Oracle Linux 8
-   - **Shape**: `VM.Standard.A1.Flex` (ARM Always Free)
-   - **OCPUs**: `2` to `4` OCPUs
-   - **Memory**: `6 GB` to `24 GB` RAM
-   - **Boot Volume**: `50 GB` or higher
-4. Download your SSH private key (`.key`/`.pem`).
+---
 
-### <kbd>Step 2</kbd> — Configure Oracle Cloud Security Rules
+<a id="nexly-live-dashboard"></a>
+## Nexly Live Dashboard
 
-> [!WARNING]
-> Oracle Cloud requires port permissions in **both** the Virtual Cloud Network (VCN) Security List **and** the instance's local `iptables` firewall.
+Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `dashboard/public/index.html`, zero frontend build step):
 
-#### 2a. VCN Ingress Rules (Oracle Web Console)
-Navigate to **VCN → Security Lists → Default Security List** and add the following ingress rules:
+- **Header bar:** service status links (`Aria2`, `Rclone`, `FileBrowser`, `Portainer`), `Cloud` drawer trigger, `Theme` switcher (4 Obsidian accent presets persisted in `localStorage` under `nexly-theme`), and live connection badge (`Live · 2s` / `Reconnecting…` / `Offline`).
+- **Vitals strip:** Network throughput (Down/Up MB/s), Host (OS + hostname), CPU load %, Memory usage, and Disk free/total.
+- **Real-Time Traffic chart:** Dual-series SVG chart with `Area`/`Bars` toggle, `60s`/`120s` history window, Peak/Avg readout, auto-scaled Y-axis, and hover tooltip.
+- **Active Operations & Tracker Health:** Grouped Aria2 downloads and Rclone uploads (with indeterminate progress support), plus Loaded/Stable tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`GET ./api/tracker-cleanup`).
+- **Upload Log Stream:** Real-time Socket.IO tail with `All`/`Info`/`Warn`/`Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear (`DELETE ./api/logs`).
+- **Cloud Slide-Over Drawer:** Tabbed interface for **Destinations** (toggle ON/OFF, Test, inline Delete), **Add**, and **rclone.conf** live editor.
+- **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, responsive mobile layout, and `prefers-reduced-motion` support.
 
-| Source | IP Protocol | Destination Port | Description |
-| :--- | :---: | :---: | :--- |
-| `0.0.0.0/0` | TCP | `80` | HTTP traffic (Certbot SSL validation) |
-| `0.0.0.0/0` | TCP | `443` | HTTPS encrypted traffic |
-
-#### 2b. Instance OS Firewall Rules (Terminal)
-
-```bash
-# SSH into your Oracle Cloud VPS instance
-ssh -i your-key.pem ubuntu@<YOUR_ORACLE_PUBLIC_IP>
-
-# Open HTTP and HTTPS ports in iptables
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
-
-# Save rules permanently
-sudo netfilter-persistent save
-sudo netfilter-persistent reload
-```
-
-### <kbd>Step 3</kbd> — Deploy Stack (1 Command)
-
-```bash
-# Automated turnkey deployment on Oracle Cloud:
-curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | bash
-```
-
-Or manually:
-```bash
-git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
-cd Aria-Ariang-Server
-./setup.sh
-docker compose up -d
-```
-
+For standalone usage, see [`dashboard/README.md`](dashboard/README.md).
 
 ---
 
 <a id="multi-cloud-upload"></a>
-## ☁️ Multi-Cloud Upload
+## Multi-Cloud Upload
 
-Completed downloads are **automatically uploaded** to all active cloud destinations. Manage destinations effortlessly via the **Nexly Live Dashboard UI** or through configuration files.
+Completed downloads are uploaded automatically to every enabled destination in `cloud-destinations.json`.
 
----
+### Manage via Nexly Live Dashboard
 
-### Managing Destinations via Nexly Dashboard
+1. Open `https://your.domain.com/live/`.
+2. Click **`Cloud`** in the header bar to open the slide-over drawer.
+3. Add or paste remotes in the **`rclone.conf`** tab (or via `docker exec -it rclone rclone config`).
+4. Switch to **`Add`**, enter a name, select a remote, optionally set a subfolder path, and save.
+5. Under **`Destinations`**, toggle targets `ON`/`OFF`, click **`Test`** to verify access, or delete with inline confirmation.
 
-```
-┌───────────────────────────────────────────────────────────────────────────┐
-│                        NEXLY LIVE DASHBOARD UI                            │
-│  [ 📊 Metrics ]   [ ⚡ Aria2 ]   [ 📁 Downloads ]   [ ☁️ CLOUD MANAGER ]    │
-└───────────────────────────────────────────────────────────────────────────┘
-```
+### Manage via Config File
 
-#### 1️⃣ Open Cloud Manager
-1. Access `https://your.domain.com/live/` in your browser.
-2. Enter your HTTP Basic Auth credentials.
-3. Click **`☁️ CLOUD`** in the top navigation bar to launch the modal panel.
-
-#### 2️⃣ Add a Destination
-1. Ensure your Rclone remote is already configured via `docker exec -it rclone rclone config`.
-2. Fill in the destination details:
-   - **Name**: Display label (e.g., `Google Drive Backup`)
-   - **Rclone Remote**: Select configured remote from dropdown
-   - **Remote Path**: Subfolder path (e.g., `Aria2Downloads`)
-3. Click **`+ Add Destination`**.
-
-#### 3️⃣ Interactive Management Controls
-
-| Action | Control | Function |
-| :--- | :---: | :--- |
-| **Toggle Status** | `● ON` / `○ OFF` | Instantly enable or pause uploads to this destination |
-| **Verify Connection** | `TEST` | Test Rclone remote reachability and write permissions |
-| **Remove Destination** | `✕` | Delete destination configuration safely |
-
----
-
-### Managing Destinations via Config File
-
-Edit `cloud-destinations.json` directly:
+Copy [`cloud-destinations.example.json`](cloud-destinations.example.json) or edit `cloud-destinations.json` directly:
 
 ```json
 {
@@ -606,256 +383,173 @@ Edit `cloud-destinations.json` directly:
 }
 ```
 
----
+### Configuring OAuth Remotes Locally
 
-### Supported Cloud Providers
+For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rclone config` on your local machine, then copy the generated block from `~/.config/rclone/rclone.conf` (Linux/macOS) or `%APPDATA%\rclone\rclone.conf` (Windows) into the **`rclone.conf`** tab of the Nexly Live Cloud drawer.
 
-```
-  OneDrive  │  Google Drive  │  Dropbox  │  MEGA  │  Amazon S3  │  Backblaze B2
-  Wasabi    │  Azure Blob    │  GCS      │  MinIO │  DigitalOcean │  FTP/SFTP
-  WebDAV    │  Box           │  pCloud   │  Yandex Disk  │ + 70 More via Rclone
-```
-
----
-
-### 🛠️ Step-by-Step Guide: Configuring Rclone Remotes on Local PC (Terminal)
-
-Because remote cloud providers (Google Drive, OneDrive, Dropbox) require web browser OAuth authentication, generate your remote token on your local PC via terminal, then paste the resulting config directly into the **Nexly Live Dashboard UI** (`⚙️ EDIT RCLONE CONF`) or server config.
-
-#### Prerequisites (Local PC)
-Install Rclone on your local terminal:
-- **Linux/macOS:** `curl https://rclone.org/install.sh | sudo bash`
-- **Windows (PowerShell):** `winget install Rclone.Rclone` or download from [rclone.org](https://rclone.org/downloads/)
-
-Run the interactive setup:
-```bash
-rclone config
-```
-
----
-
-#### 1️⃣ Google Drive Setup
-1. Type `n` for **New remote**.
-2. Name it: `gdrive`
-3. Type `drive` for storage type.
-4. Client ID & Secret: Leave blank (press **Enter**).
-5. Access Scope: Select `1` (`drive` - Full access).
-6. Service Account File: Leave blank (press **Enter**).
-7. Advanced config: Type `n`.
-8. Use Web Browser (Auto config): Type `y`.
-   > A browser window will pop up. Sign into your Google account and click **Allow**.
-9. Configure as Shared/Team Drive: Type `n` (unless using a Team Drive).
-10. Confirm: Type `y` to save.
-
----
-
-#### 2️⃣ Microsoft OneDrive Setup
-1. Type `n` for **New remote**.
-2. Name it: `onedrive`
-3. Type `onedrive` for storage type.
-4. Client ID & Secret: Leave blank (press **Enter**).
-5. National Cloud Region: Select `1` (`global`).
-6. Advanced config: Type `n`.
-7. Use Web Browser (Auto config): Type `y`.
-   > Log in with your Microsoft account in the opened browser window and grant permissions.
-8. Choose Drive Type: Select `1` (`OneDrive Personal or Business`).
-9. Drive ID Selection: Enter `1` to pick the primary drive.
-10. Confirm: Type `y` to save.
-
----
-
-#### 3️⃣ MEGA Cloud Setup
-1. Type `n` for **New remote**.
-2. Name it: `mega`
-3. Type `mega` for storage type.
-4. Account Username / Email: Enter your MEGA account email.
-5. Password Option: Select `y` to enter password.
-6. Enter your MEGA account password.
-7. Advanced config: Type `n`.
-8. Confirm: Type `y` to save.
-
----
-
-#### 4️⃣ Dropbox Setup
-1. Type `n` for **New remote**.
-2. Name it: `dropbox`
-3. Type `dropbox` for storage type.
-4. Client ID & Secret: Leave blank (press **Enter**).
-5. Advanced config: Type `n`.
-6. Use Web Browser (Auto config): Type `y`.
-   > Log into Dropbox in the browser and authorize Rclone.
-7. Confirm: Type `y` to save.
-
----
-
-#### 5️⃣ Transferring Config to Nexly Dashboard / Server
-
-1. Open your generated local config file:
-   - **Linux/macOS:** `cat ~/.config/rclone/rclone.conf`
-   - **Windows:** `type %APPDATA%\rclone\rclone.conf`
-2. Copy the generated block(s) (e.g. `[gdrive]`, `[onedrive]`, `[mega]`, `[dropbox]`).
-3. Open **Nexly Live Dashboard** at `https://your.domain.com/live/`.
-4. Click **`☁️ CLOUD`** → Click **`⚙️ EDIT RCLONE CONF`**.
-5. Paste your config blocks into the text editor and click **`💾 SAVE RCLONE CONFIG`**.
-   > Your remotes will immediately populate the **Rclone Remote** dropdown menu for zero-downtime cloud uploads!
-
+- **Google Drive:** `n` → `gdrive` → `drive` → scope `1` → auto config `y`
+- **OneDrive:** `n` → `onedrive` → `onedrive` → region `1` → auto config `y` → drive type `1`
+- **MEGA:** `n` → `mega` → `mega` → email + password
+- **Dropbox:** `n` → `dropbox` → `dropbox` → auto config `y`
 
 ---
 
 <a id="configuration-reference"></a>
-## ⚙️ Configuration Reference
+## Configuration Reference
 
-| File Path | Description | Contains Secrets |
-| :--- | :--- | :---: |
-| `.env` | Global environment variables & credentials | 🔒 Yes |
-| `docker-compose.yml` | Multi-container Docker orchestration manifest | 🌐 No |
-| `aria2-nginx.conf` | Nginx reverse proxy, SSL termination & auth routing | 🌐 No |
-| `aria2/aria2.conf` | Aria2 download engine settings & speed limits | 🌐 No |
-| `cloud-destinations.json` | Multi-cloud sync target definitions | 🌐 No |
-| `script.conf` | Post-download upload and cleanup rules | 🌐 No |
-| `rclone/rclone.conf` | Rclone cloud provider tokens and credentials | 🔒 Yes |
+| File Path | Tracked in Git | Secrets | Description |
+| :--- | :---: | :---: | :--- |
+| `.env` | No | Yes | Credentials, `PUID`/`PGID`, `TZ`, `DOMAIN`, Rclone & backup tuning |
+| `.env.example` | Yes | No | Environment variable template |
+| `docker-compose.yml` | Yes | No | 6-service orchestration, memory limits, logging & healthchecks |
+| `aria2-nginx.conf` | Yes | No | Reverse proxy, TLS 1.2/1.3, mTLS, security headers & subpath routing |
+| `aria2/aria2.conf` | No | Yes | Live Aria2 config (seeded from `aria2/aria2.conf.example` by `setup.sh`) |
+| `aria2/script.conf` | Yes | No | Cleanup/filtering rules used by Aria2 hook scripts |
+| `cloud-destinations.json` | No | No | Runtime multi-cloud target list (template: `cloud-destinations.example.json`) |
+| `rclone/rclone.conf` | No | Yes | Rclone remote definitions & OAuth tokens |
+| `certs/` | No | Yes | `aria2.pem`, `aria2.key`, `authenticated_origin_pull_ca.pem` |
+| `.htpasswd` | No | Yes | Optional HTTP Basic Auth file (mounted read-only for non-Cloudflare setups) |
+| `filebrowser.db` | No | Yes | FileBrowser SQLite database (auto-initialized by `setup.sh`) |
+| `settings.json` | Yes | No | FileBrowser static settings |
 
 ---
 
 <a id="automated-features"></a>
-## 🤖 Automated Features
+## Automated Features
 
-| Automation Task | Frequency / Trigger | Description |
+| Task | Trigger / Schedule | Behavior |
 | :--- | :--- | :--- |
-| 🔼 **Multi-Cloud Upload** | Immediately on download finish | Uploads files to all enabled cloud remotes |
-| 🧹 **Post-Upload Cleanup** | Post-upload completion | Deletes temporary `.aria2` files & empty folders |
-| 📡 **BT Tracker Updates** | Daily at 4:00 AM | Downloads latest BitTorrent tracker lists |
-| 💾 **Config Cloud Backup** | Daily at 3:00 AM | Backs up server configuration to cloud storage |
-| 🔐 **SSL Auto-Renewal** | Every 12 Hours | Certbot checks & renews Let's Encrypt certificates |
-| ❤️ **Health Monitor** | Every 30 Seconds | Monitors container health & auto-recovers failed tasks |
+| **Multi-Cloud Upload** | On download finish (`script/upload.sh`) | Acquires `flock`, waits `15s` for stability, uploads to all enabled destinations with backoff retries (`3` full attempts), rotates `upload.log` at 1 MB (`copytruncate`). Removes local files **only** if all destinations succeed. |
+| **Config Cloud Backup** | Daily at 3:00 AM (`script/backup.sh`) | Copies sanitized `aria2.conf` (`rpc-secret=[REDACTED]`, strips `bt-tracker=`), `script.conf`, `cloud-destinations.json`, and scripts to `BACKUP_DEST` (or first enabled remote + `:Aria2Backups`) via Rclone RC API. |
+| **BT Tracker Refresh** | Daily at 4:00 AM (`script/tracker.sh`) | Fetches tracker lists (supports `CUSTOM_TRACKER_URL`, falls back across 3 mirrors), filters IPv6 if disabled, updates `aria2.conf` and pushes live via hardened `jq` JSON-RPC. |
+| **Healthchecks** | Every 30s (`nginx-proxy`: 60s) | Built-in Docker healthchecks for `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, and `dashboard`. |
+| **Log Rotation** | Continuous | Docker `json-file` capped at `10m` × `3` files per service. |
 
 ---
 
 <a id="maintenance--commands"></a>
-## 🔧 Maintenance & Commands
+## Maintenance & Commands
 
-> 💡 **Need full step-by-step commands?** Check out the dedicated **[🛠️ Maintenance & Git Sync Cheat Sheet](MAINTENANCE_CHEAT_SHEET.md)** for complete local/server Git sync workflows, Docker stack commands, container logs, script triggers, and Linux administration.
+> See **[Maintenance & Git Sync Cheat Sheet](MAINTENANCE_CHEAT_SHEET.md)** for full day-to-day workflows.
 
 <details>
-<summary><b>🐳 Docker Container Operations</b></summary>
+<summary><b>Docker Stack Operations</b></summary>
 
 ```bash
-# Start all microservices in background
-docker compose up -d
+# Start / update stack using Docker Hub images
+docker compose -f docker-compose.yml pull && docker compose -f docker-compose.yml up -d --remove-orphans
 
-# Stop all running containers
+# Stop stack
 docker compose down
 
 # Restart a specific service
 docker compose restart aria2-pro
 
-# Stream real-time container logs
-docker compose logs -f aria2-pro
+# Check container health & status
+docker compose ps
+
+# Follow logs
+docker compose logs -f aria2-pro nexly-dashboard
 ```
 </details>
 
 <details>
-<summary><b>☁️ Rclone & Cloud Diagnostics</b></summary>
+<summary><b>Rclone & Cloud Diagnostics</b></summary>
 
 ```bash
-# List all configured cloud remotes
-docker exec -it rclone rclone listremotes
+# List configured remotes
+docker exec rclone rclone listremotes
 
-# Check cloud storage quota by provider
-docker exec rclone rclone about gdrive:     # Google Drive
-docker exec rclone rclone about onedrive:   # Microsoft OneDrive
-docker exec rclone rclone about mega:       # MEGA Cloud
-docker exec rclone rclone about dropbox:    # Dropbox
-docker exec rclone rclone about pcloud:     # pCloud
+# Check storage quota
+docker exec rclone rclone about gdrive:
+docker exec rclone rclone about onedrive:
 
-# List remote directory contents
-docker exec rclone rclone lsd gdrive:       # List Google Drive folders
-docker exec rclone rclone lsd onedrive:     # List OneDrive folders
-docker exec rclone rclone lsd webdav:       # List WebDAV / Nextcloud folders
-
-# Test manual upload transfer (-P for progress)
+# Test manual transfer
 docker exec -it rclone rclone copy /downloads/test.txt gdrive:/Uploads -P
 
-# Run interactive Rclone setup CLI inside container
+# Interactive remote configuration
 docker exec -it rclone rclone config
 ```
 </details>
 
 <details>
-<summary><b>🔐 SSL & Diagnostics</b></summary>
+<summary><b>Health Check & Cron Logs</b></summary>
 
 ```bash
-# Check Let's Encrypt certificate status
-docker compose run --rm certbot certificates
-
-# Force SSL certificate renewal
-docker compose run --rm certbot renew --force-renewal
-
-# Run system diagnostic dashboard
+# Run system health dashboard (trackers, disk, containers, transfer queue, cloud capacity, upload log tail)
 bash check.sh
+
+# Inspect tracker update & backup logs
+tail -n 30 aria2/tracker.log aria2/backup.log aria2/upload.log
 ```
 </details>
 
 ---
 
 <a id="security-architecture"></a>
-## 🛡️ Security Architecture
+## Security Architecture
 
-- 🔐 **HTTP Basic Auth**: All web routes are isolated behind htpasswd basic authentication.
-- 🔒 **Mandatory HTTPS**: Automatic HTTP to HTTPS redirection (Port 80 → Port 443).
-- 🔑 **Token-Based RPC**: Aria2 RPC uses isolated token-based secret keys (`RPC_SECRET`).
-- 🚫 **Isolated Internal Network**: Services communicate via isolated Docker bridge networks; only ports 80/443 are exposed publicly.
-- 🛡️ **Zero Secrets in Git**: Sensitive tokens in `.env` and `rclone.conf` are strictly git-ignored.
+- **Cloudflare Access + Authenticated Origin Pulls (mTLS):** `nginx-proxy` enforces `ssl_verify_client on` using `certs/authenticated_origin_pull_ca.pem`, rejecting direct-to-origin requests that bypass Cloudflare.
+- **TLS 1.2/1.3 & HTTP/2:** Port `80` redirects to HTTPS; responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: strict-origin-when-cross-origin`.
+- **Token-Gated RPC:** `/jsonrpc` requires Aria2's `RPC_SECRET`; `dashboard/server.js` fails fast on missing secrets.
+- **Least-Privilege Runtime & Files:** `filebrowser` and `nexly-dashboard` run as `${PUID}:${PGID}`. `setup.sh` sets `750` on data/config dirs and `600` on `.env`, `rclone/rclone.conf`, `aria2/aria2.conf`, `certs/aria2.key`, `filebrowser.db`, and `aria2/upload.log`.
+- **Isolated Bridge Network:** Only ports `80` and `443` are published; Aria2 (`6800`), Rclone (`5572`), FileBrowser (`80`), Portainer (`9000`), and Dashboard (`3000`) communicate strictly inside `aria2-net`.
+- **Zero Secrets in Git:** `.env`, `.htpasswd`, `certs/`, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, and `filebrowser.db` are git-ignored; `script/backup.sh` redacts `rpc-secret` before uploading.
 
 ---
 
 <a id="project-structure"></a>
-## 🗂️ Project Structure
+## Project Structure
 
 ```
 Aria-Ariang-Server/
-├── .github/workflows/          # CI/CD automation
-│   └── docker-publish.yml      # Docker Hub multi-arch image build & push
-├── assets/                     # README media assets & banners
-│   └── banner.png              # HD Transparent Hero Banner
-├── aria2/                      # Aria2 configuration & event hooks
-│   ├── aria2.conf              # Aria2 core config
-│   └── script/                 # Event trigger scripts
-├── ariang/                     # AriaNg static web frontend
-├── certs/                      # SSL certificates directory
-├── dashboard/                  # Nexly Live Monitoring Dashboard (Node.js)
-│   ├── Dockerfile              # Dashboard container image definition
-│   ├── server.js               # Express + Socket.io backend
-│   └── public/                 # Real-time Web UI assets
-├── downloads/                  # Storage volume for active & finished downloads
-├── rclone/                     # Rclone cloud configuration storage
-├── script/                     # Automated lifecycle scripts
-│   ├── upload.sh               # Cloud upload handler
-│   ├── clean.sh                # Post-upload cleanup handler
-│   ├── tracker.sh              # Daily BT tracker refresh
-│   ├── backup.sh               # Config backup to cloud storage
-│   ├── delete.sh               # Safe file/folder deletion utility
-│   └── core                    # Shared shell library functions
-├── .env.example                # Environment variables template
-├── aria2-nginx.conf            # Nginx reverse proxy configuration
-├── check.sh                    # System health verification utility
-├── cloud-destinations.json     # Multi-cloud target list
-├── deploy.sh                   # 1-command fresh VPS deployment script
-├── DEPLOYMENT.md               # Step-by-step deployment guide
-├── docker-compose.yml          # Docker Compose orchestration
-├── Dockerfile.aria2            # Aria2 Pro container image definition
-├── LICENSE                     # MIT License
-├── MAINTENANCE_CHEAT_SHEET.md  # Server & Git sync cheat sheet
-├── script.conf                 # Post-download upload and cleanup rules
-├── settings.json               # FileBrowser configuration
-├── setup.sh                    # Pre-flight initialization & permission fix script
-└── README.md                   # Repository Documentation
+├── .github/workflows/
+│   └── docker-publish.yml          # Multi-arch Docker Hub CI (on v* tags)
+├── aria2/
+│   ├── aria2.conf.example          # Tracked Aria2 config template
+│   ├── script.conf                 # Post-download cleanup & filter rules
+│   └── README.md                   # Docker Hub overview for baba2580/aria2-pro
+├── ariang/                         # AriaNg static SPA frontend
+├── assets/
+│   └── banner.png                  # Repository banner
+├── certs/                          # Git-ignored TLS & AOP mTLS certificates
+├── dashboard/                      # Nexly Live Dashboard (Node.js + Socket.IO)
+│   ├── Dockerfile                  # Dashboard container image
+│   ├── .dockerignore
+│   ├── package.json
+│   ├── server.js                   # Express + Socket.IO backend
+│   ├── README.md                   # Docker Hub overview for baba2580/nexly-dashboard
+│   └── public/
+│       └── index.html              # Single-file Precision Obsidian UI
+├── docs/                           # Design specs & implementation plans
+├── downloads/                      # Git-ignored download volume
+├── rclone/                         # Git-ignored Rclone config directory
+├── script/                         # Mounted to /config/script in aria2-pro
+│   ├── upload.sh                   # Locked multi-cloud uploader + safe cleanup
+│   ├── backup.sh                   # Daily sanitized cloud config backup
+│   ├── tracker.sh                  # Daily BT tracker updater (hardened jq RPC)
+│   ├── clean.sh                    # Post-upload cleanup helper
+│   ├── delete.sh                   # Task removal / error cleanup helper
+│   └── core                        # Shared shell helpers
+├── .env.example                    # Environment configuration template
+├── aria2-nginx.conf                # Nginx reverse proxy & mTLS config
+├── check.sh                        # CLI system health dashboard
+├── cloud-destinations.example.json # Multi-cloud target list template
+├── deploy.sh                       # Automated fresh VPS deploy script
+├── docker-compose.yml              # 6-service Docker Compose stack
+├── Dockerfile.aria2                # Aria2 Pro + s6 crond image definition
+├── settings.json                   # FileBrowser configuration
+├── setup.sh                        # Pre-flight init, secret gen & permission hardening
+├── DEPLOYMENT.md                   # Detailed step-by-step deployment guide
+├── MAINTENANCE_CHEAT_SHEET.md      # Daily ops & Git sync cheat sheet
+├── LICENSE                         # MIT License
+└── README.md                       # This file
 ```
 
 ---
 
 <a id="license"></a>
-## 📜 License
+## License
 
 Distributed under the **MIT License**. See [LICENSE](LICENSE) for details.
 
@@ -867,8 +561,6 @@ MIT License • Copyright (c) 2015-2026 ABDURRAHMAN
 
 <div align="center">
 
-**Built with ❤️ by [ABDURRAHMAN](https://github.com/Akai-Abd)**
-
-⭐ **Star this repository** if you find it helpful!
+**Built by [ABDURRAHMAN](https://github.com/Akai-Abd)**
 
 </div>
