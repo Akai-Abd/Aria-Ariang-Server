@@ -258,7 +258,7 @@ sudo netfilter-persistent reload
 - Confirm your DNS `A` record points to the VPS IP and ports `80`/`443` are open in both VCN Security List and `iptables`.
 
 ### 5. Rclone Web GUI Missing Under `/rclone/`
-- Keep `rclone/rclone:1.73` pinned in `docker-compose.yml` (Rclone `1.74+` removed `--rc-web-gui` and does not support `/rclone/` subpath assets).
+- `rclone/rclone:1.76.1` runs `rclone gui` (GUI on `:5580`, RC API on `:5572`) on its own subdomain (`rclone.<domain>`), because its router requires `/`. Nginx routes `rclone.<domain>` `/` → `:5580`, `/rclone-api/` → `:5572`, and redirects `/rclone/` there.
 
 ---
 

@@ -70,8 +70,8 @@ services:
       retries: 3
 
   rclone:
-    # Pinned to 1.73 because 1.74+ removed --rc-web-gui (the new `rclone gui` uses root /assets/ paths and doesn't support /rclone/ subpath yet).
-    image: rclone/rclone:1.73
+    # v1.76.1 uses `rclone gui` (superseded removed --rc-web-gui): GUI on :5580, RC API on :5572.
+    image: rclone/rclone:1.76.1
     container_name: rclone
     environment:
       - RCLONE_RC_USER=${RCLONE_USER:?RCLONE_USER must be set in .env}
@@ -81,10 +81,10 @@ services:
       - ./downloads:/downloads:rw
     # Tuned safely for 1-2 GB RAM VPS instances; override via .env on larger servers.
     command: >-
-      rcd
-      --rc-web-gui
-      --rc-web-gui-no-open-browser
-      --rc-addr :5572
+      gui
+      --no-open-browser
+      --addr :5580
+      --api-addr :5572
       --rc-serve
       --timeout 10m
       --contimeout 10m

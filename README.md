@@ -150,13 +150,13 @@ All 6 services run on the isolated `aria2-net` Docker bridge network. Only ports
 | :--- | :--- | :---: | :--- |
 | **aria2-pro** | [`baba2580/aria2-pro:latest`](https://hub.docker.com/r/baba2580/aria2-pro) | `512m` | High-speed download engine + `crond` (trackers & backups) |
 | **nginx-proxy** | `nginx:alpine` | `128m` | Reverse proxy, TLS termination, mTLS, AriaNg static hosting |
-| **rclone** | `rclone/rclone:1.73` | `640m` | Multi-cloud sync engine & classic RC Web GUI |
+| **rclone** | `rclone/rclone:1.76.1` | `640m` | Multi-cloud sync engine & embedded `rclone gui` v1.2.3 |
 | **filebrowser** | `filebrowser/filebrowser` | `128m` | Web file manager & downloader (`PUID:PGID`, baseurl `/download`) |
 | **portainer** | `portainer/portainer-ce:lts` | `192m` | Container & log management UI (distroless) |
 | **dashboard** | [`baba2580/nexly-dashboard:latest`](https://hub.docker.com/r/baba2580/nexly-dashboard) | `256m` | Nexly Live WebSocket dashboard & cloud manager (`PUID:PGID`) |
 
 > [!NOTE]
-> **Why `rclone/rclone:1.73` is pinned:** Rclone 1.74+ removed `--rc-web-gui`, and its newer `rclone gui` uses root `/assets/` paths that do not support subpath hosting under `/rclone/`.
+> **Note on `rclone/rclone:1.76.1`:** `--rc-web-gui` was superseded by `rclone gui` (GUI on `:5580`, RC API on `:5572`). Because `rclone gui` uses `createBrowserRouter` at `/`, Nginx hosts it on its own subdomain (`https://rclone.<domain>/`) with `/rclone-api/` proxied to `:5572`, and redirects `/rclone/` there. Enter `https://rclone.<domain>/rclone-api` as the RC URL when signing in.
 
 > [!NOTE]
 > **Why Certbot is omitted:** Production uses a **Cloudflare Origin CA** certificate (valid through 2040) with Authenticated Origin Pulls. If you stop proxying through Cloudflare, add a `certbot` service with a reload hook for `nginx-proxy` and disable `ssl_verify_client on`.
@@ -547,7 +547,7 @@ tail -n 30 aria2/tracker.log aria2/backup.log aria2/upload.log
 - **`errorCode=16: Permission denied` in Aria2:** Run `sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone && chmod 750 downloads aria2 rclone && chmod 755 script`.
 - **FileBrowser fails to start or rejects login:** Docker turns missing bind-mount files into directories. Re-run `./setup.sh` (initializes `filebrowser.db` with `--minimumPasswordLength 10`).
 - **Compose builds locally on production:** A local `docker-compose.override.yml` is present — pass `-f docker-compose.yml` (or remove the override file).
-- **`/rclone/` Web GUI missing or broken:** Keep `rclone/rclone:1.73` pinned in `docker-compose.yml`.
+- **`/rclone/` Web GUI missing or broken:** Ensure the `rclone.<domain>` DNS record and Cloudflare Access app exist, and that Nginx routes `rclone.<domain>` `/` → `rclone:5580` and `/rclone-api/` → `rclone:5572`.
 - **Local files remain after download finishes:** Inspect `aria2/upload.log` — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails.
 
 </details>
