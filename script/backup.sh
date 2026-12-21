@@ -8,6 +8,7 @@ RCLONE_USER="${RCLONE_USER:-}"
 RCLONE_PASS="${RCLONE_PASS:-}"
 CLOUD_DEST_FILE="${CLOUD_DEST_FILE:-/config/cloud-destinations.json}"
 BACKUP_STAGING_ROOT="${BACKUP_STAGING_ROOT:-/downloads}"
+BACKUP_KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 BACKUP_DIR="$(mktemp -d "${BACKUP_STAGING_ROOT}/.aria2-backup.XXXXXX")"
 chmod 700 "$BACKUP_DIR"
 DATE=$(date +%Y%m%d)
@@ -94,6 +95,46 @@ UPLOADED_COUNT=$(jq -r '(.list // []) | length' <<< "$LIST_BODY" 2>/dev/null || 
 
 if [[ "$LIST_CODE" =~ ^2[0-9][0-9]$ ]] && [ "$UPLOADED_COUNT" -gt 0 ]; then
     log "Backup uploaded and verified (${UPLOADED_COUNT} files) at $TARGET_DEST (HTTP $HTTP_CODE)"
+    prune_old_backups() {
+        local keep_days="$BACKUP_KEEP_DAYS"
+        if ! [[ "$keep_days" =~ ^[0-9]+$ ]] || [ "$keep_days" -le 0 ]; then
+            return 0
+        fi
+        local cutoff
+        cutoff=$(date -u -d "-${keep_days} days" +%Y%m%d 2>/dev/null || date -u -v-"${keep_days}"d +%Y%m%d 2>/dev/null || true)
+        [ -z "$cutoff" ] && return 0
+
+        local root_payload root_resp root_code root_body snap
+        root_payload=$(jq -n --arg fs "${REMOTE_DEST%/}" --arg remote "" '{fs:$fs,remote:$remote}')
+        root_resp=$(curl -sS --connect-timeout 10 --max-time 30 -u "${RCLONE_USER}:${RCLONE_PASS}" \
+            -H "Content-Type: application/json" \
+            --data-binary "$root_payload" \
+            -w '\n%{http_code}' \
+            "${RCLONE_RC_URL}/operations/list" 2>&1 || true)
+        root_code=$(printf '%s\n' "$root_resp" | tail -n 1)
+        root_body=$(printf '%s\n' "$root_resp" | sed '$d')
+        [[ ! "$root_code" =~ ^2[0-9][0-9]$ ]] && return 0
+
+        while IFS= read -r snap; do
+            [[ "$snap" =~ ^[0-9]{8}$ ]] || continue
+            if [ "$snap" -lt "$cutoff" ]; then
+                local purge_payload purge_resp purge_code
+                purge_payload=$(jq -n --arg fs "${REMOTE_DEST%/}/${snap}" '{fs:$fs}')
+                purge_resp=$(curl -sS --connect-timeout 10 --max-time 60 -u "${RCLONE_USER}:${RCLONE_PASS}" \
+                    -H "Content-Type: application/json" \
+                    --data-binary "$purge_payload" \
+                    -w '\n%{http_code}' \
+                    "${RCLONE_RC_URL}/operations/purge" 2>&1 || true)
+                purge_code=$(printf '%s\n' "$purge_resp" | tail -n 1)
+                if [[ "$purge_code" =~ ^2[0-9][0-9]$ ]]; then
+                    log "Pruned old backup snapshot: $snap"
+                else
+                    log "WARN: Failed to prune snapshot $snap (HTTP ${purge_code:-none})"
+                fi
+            fi
+        done < <(jq -r '.list[]? | select(.IsDir == true) | .Name // empty' <<< "$root_body" 2>/dev/null || true)
+    }
+    prune_old_backups
     log "Backup complete."
     exit 0
 else

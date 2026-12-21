@@ -1434,6 +1434,132 @@
                 transition-duration: 0.01ms !important;
             }
         }
+        /* ========== OPS SUITE ADDITIONS ========== */
+        .disk-guard-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 14px;
+            margin-bottom: 14px;
+            border-radius: var(--radius);
+            background: var(--warn-soft);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            color: #fde68a;
+            font-size: 12.5px;
+        }
+        .disk-guard-banner.visible { display: flex; flex-wrap: wrap; }
+        .btn-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            margin-left: 5px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 600;
+            background: var(--danger);
+            color: #fff;
+        }
+        .btn-badge.warn { background: var(--warn); color: #09090b; }
+        .btn-badge:empty { display: none; }
+        .maint-strip {
+            margin-top: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .maint-statuses {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            font-size: 12px;
+        }
+        .maint-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+        }
+        .maint-pill .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--text-dim);
+        }
+        .maint-pill.ok .dot { background: var(--ok); }
+        .maint-pill.err .dot { background: var(--danger); }
+        .maint-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .ops-item {
+            background: var(--surface-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .ops-item-hdr {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text);
+            word-break: break-all;
+        }
+        .ops-item-meta {
+            font-size: 11px;
+            color: var(--text-dim);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .ops-item-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .ops-kpi-row {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .ops-kpi {
+            background: var(--surface-inset);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 8px 10px;
+        }
+        .ops-kpi .lbl { font-size: 10.5px; color: var(--text-dim); }
+        .ops-kpi .val { font-size: 14px; font-weight: 600; color: var(--text); margin-top: 2px; }
+        .quota-section {
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .quota-bar-warn { background: var(--danger) !important; }
+        .drawer.wide { width: min(560px, 100vw); }
     </style>
 </head>
 <body>
@@ -1466,7 +1592,10 @@
             </nav>
 
             <div class="header-actions">
-                <button type="button" class="btn" id="cloudMgrBtn">Cloud</button>
+                <button type="button" class="btn" id="opsTasksBtn">Tasks</button>
+                <button type="button" class="btn" id="opsQueueBtn">Queue<span class="btn-badge" id="queueCountBadge"></span></button>
+                <button type="button" class="btn" id="opsHistoryBtn">History</button>
+                <button type="button" class="btn" id="cloudMgrBtn">Cloud<span class="btn-badge warn" id="quotaWarnBadge"></span></button>
 
                 <div class="theme-wrap">
                     <button type="button" class="btn" id="themeSwitcherBtn" aria-haspopup="true" aria-expanded="false" aria-controls="themePanel">Theme</button>
@@ -1497,6 +1626,12 @@
                 </div>
             </div>
         </header>
+
+        <!-- DISK GUARD BANNER -->
+        <div class="disk-guard-banner" id="diskGuardBanner" role="alert">
+            <span id="diskGuardText">Disk space is below safety threshold — Aria2 downloads paused automatically.</span>
+            <button type="button" class="btn btn-sm" id="diskGuardResumeBtn">Resume Anyway</button>
+        </div>
 
         <!-- VITALS STRIP -->
         <section class="vitals-grid" aria-label="System vitals">
@@ -1683,6 +1818,24 @@
                 </div>
             </aside>
         </section>
+
+        <!-- MAINTENANCE STRIP -->
+        <section class="card maint-strip" aria-label="Maintenance status and actions">
+            <div class="maint-statuses">
+                <span class="maint-pill" id="maintBackupPill" title="Last backup log entry">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span id="maintBackupText">Backup: checking…</span>
+                </span>
+                <span class="maint-pill" id="maintTrackerPill" title="Last tracker refresh log entry">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span id="maintTrackerText">Tracker cron: checking…</span>
+                </span>
+            </div>
+            <div class="maint-actions">
+                <button type="button" class="btn btn-sm" id="maintRefreshTrackersBtn">Refresh Trackers Now</button>
+                <button type="button" class="btn btn-sm btn-accent" id="maintRunBackupBtn">Run Backup Now</button>
+            </div>
+        </section>
     </main>
 
     <!-- CLOUD SLIDE-OVER DRAWER -->
@@ -1700,6 +1853,15 @@
         <div class="drawer-body">
             <div class="tab-pane active" id="cloudTabDestinations" role="tabpanel">
                 <div id="cloudDestList" style="display:flex; flex-direction:column; gap:8px;"></div>
+                <div class="quota-section">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <span style="font-size:12px; font-weight:600; color:var(--text);">Cloud Quotas</span>
+                        <button type="button" class="btn btn-sm" id="refreshQuotasBtn">Refresh</button>
+                    </div>
+                    <div id="cloudQuotaList" style="display:flex; flex-direction:column; gap:8px;">
+                        <div class="status-note">Loading quotas…</div>
+                    </div>
+                </div>
             </div>
 
             <div class="tab-pane" id="cloudTabAdd" role="tabpanel">
@@ -1726,6 +1888,74 @@
                     <span class="status-note" id="rcloneConfStatus" role="status"></span>
                     <button type="button" class="btn btn-accent" id="saveRcloneConfBtn" disabled>Save Config</button>
                 </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- OPS SLIDE-OVER DRAWER (TASKS / QUEUE / HISTORY) -->
+    <div class="drawer-backdrop" id="opsBackdrop"></div>
+    <aside class="drawer wide" id="opsDrawer" aria-label="Operations panel" aria-hidden="true">
+        <div class="drawer-hdr">
+            <h2>Operations</h2>
+            <button type="button" class="btn btn-sm" id="opsCloseBtn" aria-label="Close operations drawer">Close</button>
+        </div>
+        <div class="drawer-tabs" role="tablist">
+            <button type="button" class="drawer-tab active" role="tab" aria-selected="true" data-ops-tab="tasks">Tasks</button>
+            <button type="button" class="drawer-tab" role="tab" aria-selected="false" data-ops-tab="queue">Upload Queue</button>
+            <button type="button" class="drawer-tab" role="tab" aria-selected="false" data-ops-tab="history">History</button>
+        </div>
+        <div class="drawer-body">
+            <!-- TASKS TAB -->
+            <div class="tab-pane active" id="opsTabTasks" role="tabpanel">
+                <div style="display:flex; gap:6px;">
+                    <input type="text" class="input mono" id="addTaskUriInput" placeholder="https://… or magnet:?xt=…" autocomplete="off" style="flex:1;" />
+                    <button type="button" class="btn btn-accent btn-sm" id="addTaskBtn">Add</button>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                    <div class="segmented" role="group" aria-label="Task status filter">
+                        <button type="button" class="seg-btn active" data-task-view="active">Active</button>
+                        <button type="button" class="seg-btn" data-task-view="waiting">Waiting</button>
+                        <button type="button" class="seg-btn" data-task-view="stopped">Stopped</button>
+                    </div>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-sm" id="pauseAllTasksBtn">Pause All</button>
+                        <button type="button" class="btn btn-sm" id="resumeAllTasksBtn">Resume All</button>
+                    </div>
+                </div>
+                <div id="opsTasksList" style="display:flex; flex-direction:column; gap:8px; margin-top:6px;"></div>
+            </div>
+
+            <!-- UPLOAD QUEUE / STRANDED TAB -->
+            <div class="tab-pane" id="opsTabQueue" role="tabpanel">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span class="status-note">Failed uploads and stranded files in <code class="mono">/downloads</code>.</span>
+                    <button type="button" class="btn btn-sm" id="refreshQueueBtn">Refresh</button>
+                </div>
+                <div id="opsQueueList" style="display:flex; flex-direction:column; gap:8px; margin-top:4px;"></div>
+            </div>
+
+            <!-- HISTORY TAB -->
+            <div class="tab-pane" id="opsTabHistory" role="tabpanel">
+                <div class="ops-kpi-row">
+                    <div class="ops-kpi"><div class="lbl">Last 24h</div><div class="val mono tnums" id="hist24h">0 MB</div></div>
+                    <div class="ops-kpi"><div class="lbl">Last 7d</div><div class="val mono tnums" id="hist7d">0 MB</div></div>
+                    <div class="ops-kpi"><div class="lbl">All Time</div><div class="val mono tnums" id="histAll">0 MB</div></div>
+                </div>
+                <div id="histRemotes" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;"></div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <select class="select" id="histStatusFilter" style="width:auto;">
+                            <option value="all">All statuses</option>
+                            <option value="success">Success</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                        <select class="select" id="histDestFilter" style="width:auto;">
+                            <option value="">All remotes</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-danger" id="clearHistoryBtn">Clear</button>
+                </div>
+                <div id="opsHistoryList" style="display:flex; flex-direction:column; gap:6px; margin-top:6px;"></div>
             </div>
         </div>
     </aside>
@@ -2291,6 +2521,19 @@
             if (data.trackers) {
                 const elTrackerActive = document.getElementById('tracker-active');
                 if (elTrackerActive) elTrackerActive.textContent = `${Number(data.trackers.active) || 0} Loaded`;
+            }
+
+            const dgBanner = document.getElementById('diskGuardBanner');
+            const dgText = document.getElementById('diskGuardText');
+            if (dgBanner && data.diskGuard) {
+                const paused = Boolean(data.diskGuard.pausedByGuard);
+                dgBanner.classList.toggle('visible', paused);
+                if (paused && dgText) {
+                    const free = data.diskGuard.freeGb ?? '?';
+                    const min = data.diskGuard.minFreeGb ?? '?';
+                    const res = data.diskGuard.resumeThresholdGb ?? '?';
+                    dgText.textContent = `Disk guard paused Aria2 (${free} GB free < ${min} GB threshold; resumes at ${res} GB).`;
+                }
             }
         });
 
@@ -2872,6 +3115,430 @@
                 saveRcloneConfBtn.textContent = 'Save Config';
             }
         });
+
+        /* ========== OPS SUITE (QUOTA, DISK GUARD, QUEUE, HISTORY, TASKS, MAINTENANCE) ========== */
+        function formatBytesHuman(bytes) {
+            const num = Number(bytes);
+            if (!Number.isFinite(num) || num <= 0) return '0 B';
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let val = num;
+            let idx = 0;
+            while (val >= 1024 && idx < units.length - 1) {
+                val /= 1024;
+                idx++;
+            }
+            return `${val >= 10 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
+        }
+
+        const opsDrawer = document.getElementById('opsDrawer');
+        const opsBackdrop = document.getElementById('opsBackdrop');
+        const opsCloseBtn = document.getElementById('opsCloseBtn');
+        const opsTabs = Array.from(document.querySelectorAll('[data-ops-tab]'));
+        let activeOpsTab = 'tasks';
+        let activeTaskView = 'active';
+        let lastTasksPayload = { active: [], waiting: [], stopped: [] };
+        let cachedDestinations = [];
+
+        function switchOpsTab(tab) {
+            activeOpsTab = tab;
+            opsTabs.forEach((btn) => {
+                const active = btn.dataset.opsTab === tab;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', String(active));
+            });
+            document.getElementById('opsTabTasks')?.classList.toggle('active', tab === 'tasks');
+            document.getElementById('opsTabQueue')?.classList.toggle('active', tab === 'queue');
+            document.getElementById('opsTabHistory')?.classList.toggle('active', tab === 'history');
+            if (tab === 'tasks') loadTasks();
+            if (tab === 'queue') loadUploadQueue();
+            if (tab === 'history') loadHistory();
+        }
+
+        function openOpsDrawer(tab = 'tasks') {
+            opsDrawer?.classList.add('open');
+            opsDrawer?.setAttribute('aria-hidden', 'false');
+            opsBackdrop?.classList.add('open');
+            switchOpsTab(tab);
+        }
+
+        function closeOpsDrawer() {
+            opsDrawer?.classList.remove('open');
+            opsDrawer?.setAttribute('aria-hidden', 'true');
+            opsBackdrop?.classList.remove('open');
+        }
+
+        document.getElementById('opsTasksBtn')?.addEventListener('click', () => openOpsDrawer('tasks'));
+        document.getElementById('opsQueueBtn')?.addEventListener('click', () => openOpsDrawer('queue'));
+        document.getElementById('opsHistoryBtn')?.addEventListener('click', () => openOpsDrawer('history'));
+        opsCloseBtn?.addEventListener('click', closeOpsDrawer);
+        opsBackdrop?.addEventListener('click', closeOpsDrawer);
+        opsTabs.forEach((btn) => btn.addEventListener('click', () => switchOpsTab(btn.dataset.opsTab)));
+
+        // Disk Guard manual resume
+        document.getElementById('diskGuardResumeBtn')?.addEventListener('click', async () => {
+            const res = await fetch('./api/tasks/unpause-all', { method: 'POST' });
+            const { ok, data } = await readJsonSafe(res);
+            showToast(ok ? 'Resumed Aria2 tasks' : (data?.error || 'Failed to resume'), ok ? 'success' : 'error');
+        });
+
+        // Cloud Quotas
+        async function loadCloudQuotas(force = false) {
+            const list = document.getElementById('cloudQuotaList');
+            const warnBadge = document.getElementById('quotaWarnBadge');
+            try {
+                const res = await fetch(force ? './api/cloud/quota?refresh=true' : './api/cloud/quota');
+                const { ok, data } = await readJsonSafe(res);
+                if (!ok || !data) throw new Error('Quota fetch failed');
+                const quotas = Array.isArray(data.quotas) ? data.quotas : [];
+                const warnings = quotas.filter((q) => q.warning).length;
+                if (warnBadge) warnBadge.textContent = warnings > 0 ? '!' : '';
+                if (!list) return;
+                if (quotas.length === 0) {
+                    list.innerHTML = '<div class="status-note">No enabled destinations.</div>';
+                    return;
+                }
+                list.innerHTML = quotas.map((q) => {
+                    if (!q.supported) {
+                        return `<div class="ops-item"><div class="ops-item-hdr"><span>${escapeHtml(q.name)}</span><span class="mono" style="color:var(--text-dim);font-size:11px;">Unsupported</span></div><div class="ops-item-meta mono">${escapeHtml(q.fs)}</div></div>`;
+                    }
+                    const pct = Number(q.usedPercent) || 0;
+                    const barCls = q.warning ? 'progress-fill quota-bar-warn' : 'progress-fill';
+                    const warnTag = q.warning ? `<span style="color:var(--danger);font-weight:600;">${pct}% · Low space</span>` : `${pct}%`;
+                    return `<div class="ops-item">
+                        <div class="ops-item-hdr"><span>${escapeHtml(q.name)}</span><span class="mono tnums" style="font-size:11px;">${warnTag}</span></div>
+                        <div class="progress-track"><div class="${barCls}" style="width:${pct}%;background:var(--accent-down);"></div></div>
+                        <div class="ops-item-meta mono tnums"><span>Used: ${formatBytesHuman(q.used)}</span><span>Free: ${formatBytesHuman(q.free)}</span><span>Total: ${formatBytesHuman(q.total)}</span></div>
+                    </div>`;
+                }).join('');
+            } catch (e) {
+                if (list) list.innerHTML = `<div class="status-note err">Failed to load quotas</div>`;
+            }
+        }
+        document.getElementById('refreshQuotasBtn')?.addEventListener('click', () => loadCloudQuotas(true));
+        cloudOpenBtn?.addEventListener('click', () => loadCloudQuotas(false));
+
+        // Tasks tab
+        function renderOpsTasks() {
+            const list = document.getElementById('opsTasksList');
+            if (!list) return;
+            const tasks = lastTasksPayload[activeTaskView] || [];
+            if (tasks.length === 0) {
+                list.innerHTML = `<div class="empty-state">No ${escapeHtml(activeTaskView)} tasks</div>`;
+                return;
+            }
+            list.innerHTML = '';
+            tasks.forEach((t) => {
+                const card = document.createElement('div');
+                card.className = 'ops-item';
+                const pct = Math.max(0, Math.min(100, Number(t.progress) || 0)).toFixed(1);
+                card.innerHTML = `
+                    <div class="ops-item-hdr"><span>${escapeHtml(t.name)}</span><span class="mono tnums" style="color:var(--text-dim);font-size:11px;">${pct}% · ${escapeHtml(t.size)}</span></div>
+                    <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${t.status === 'error' ? 'var(--danger)' : 'var(--accent-down)'};"></div></div>
+                    <div class="ops-item-meta mono tnums"><span>${escapeHtml(t.status)}</span><span>↓ ${formatSpeed(t.downloadSpeed)} MB/s</span><span>↑ ${formatSpeed(t.uploadSpeed)} MB/s</span>${t.errorMessage ? `<span style="color:var(--danger);">${escapeHtml(t.errorMessage)}</span>` : ''}</div>
+                    <div class="ops-item-actions"></div>
+                `;
+                const actions = card.querySelector('.ops-item-actions');
+                const addBtn = (label, action, cls = 'btn btn-sm') => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = cls;
+                    b.textContent = label;
+                    b.addEventListener('click', async () => {
+                        b.disabled = true;
+                        const res = await fetch(`./api/tasks/${action}`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ gid: t.gid })
+                        });
+                        const { ok, data } = await readJsonSafe(res);
+                        showToast(ok ? `${label} ok` : (data?.error || `${label} failed`), ok ? 'success' : 'error');
+                        loadTasks();
+                    });
+                    actions.appendChild(b);
+                };
+                if (t.status === 'active' || t.status === 'waiting') addBtn('Pause', 'pause');
+                if (t.status === 'paused') addBtn('Resume', 'unpause', 'btn btn-sm btn-accent');
+                if (activeTaskView === 'stopped') {
+                    addBtn('Clear', 'remove-result', 'btn btn-sm btn-danger');
+                } else {
+                    addBtn('Remove', 'remove', 'btn btn-sm btn-danger');
+                }
+                list.appendChild(card);
+            });
+        }
+
+        async function loadTasks() {
+            try {
+                const res = await fetch('./api/tasks');
+                const { ok, data } = await readJsonSafe(res);
+                if (!ok || !data) return;
+                lastTasksPayload = {
+                    active: Array.isArray(data.active) ? data.active : [],
+                    waiting: Array.isArray(data.waiting) ? data.waiting : [],
+                    stopped: Array.isArray(data.stopped) ? data.stopped : []
+                };
+                renderOpsTasks();
+            } catch (_) { }
+        }
+
+        document.querySelectorAll('[data-task-view]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                activeTaskView = btn.dataset.taskView;
+                document.querySelectorAll('[data-task-view]').forEach((b) => b.classList.toggle('active', b === btn));
+                renderOpsTasks();
+            });
+        });
+
+        document.getElementById('addTaskBtn')?.addEventListener('click', async () => {
+            const input = document.getElementById('addTaskUriInput');
+            const uri = input?.value?.trim() || '';
+            if (!uri) return showToast('Enter a URL or magnet link', 'error');
+            const res = await fetch('./api/tasks/add', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uri })
+            });
+            const { ok, data } = await readJsonSafe(res);
+            if (ok) {
+                if (input) input.value = '';
+                showToast('Task added to Aria2', 'success');
+                loadTasks();
+            } else {
+                showToast(data?.error || 'Failed to add task', 'error');
+            }
+        });
+
+        document.getElementById('pauseAllTasksBtn')?.addEventListener('click', async () => {
+            const res = await fetch('./api/tasks/pause-all', { method: 'POST' });
+            showToast(res.ok ? 'Paused all tasks' : 'Pause failed', res.ok ? 'success' : 'error');
+            loadTasks();
+        });
+        document.getElementById('resumeAllTasksBtn')?.addEventListener('click', async () => {
+            const res = await fetch('./api/tasks/unpause-all', { method: 'POST' });
+            showToast(res.ok ? 'Resumed all tasks' : 'Resume failed', res.ok ? 'success' : 'error');
+            loadTasks();
+        });
+
+        // Upload queue / stranded tab
+        async function loadUploadQueue() {
+            const list = document.getElementById('opsQueueList');
+            const badge = document.getElementById('queueCountBadge');
+            try {
+                const [qRes, dRes] = await Promise.all([
+                    fetch('./api/uploads/queue'),
+                    fetch('./api/cloud/destinations')
+                ]);
+                const qData = (await readJsonSafe(qRes)).data;
+                const dData = (await readJsonSafe(dRes)).data;
+                cachedDestinations = (dData?.destinations || []).filter((d) => d.enabled);
+                const items = Array.isArray(qData?.items) ? qData.items : [];
+                if (badge) badge.textContent = items.length > 0 ? String(items.length) : '';
+                if (!list) return;
+                if (items.length === 0) {
+                    list.innerHTML = '<div class="empty-state">No failed or stranded uploads</div>';
+                    return;
+                }
+                list.innerHTML = '';
+                items.forEach((item) => {
+                    const card = document.createElement('div');
+                    card.className = 'ops-item';
+                    const statusColor = item.status === 'failed' ? 'var(--danger)' : 'var(--warn)';
+                    card.innerHTML = `
+                        <div class="ops-item-hdr"><span>${escapeHtml(item.relPath)}</span><span class="mono tnums" style="color:${statusColor};font-size:11px;">${escapeHtml(item.status)} · ${formatBytesHuman(item.bytes)}</span></div>
+                        <div class="ops-item-meta">${item.attempts ? `<span>Attempts: ${item.attempts}</span>` : ''}${item.lastError ? `<span style="color:var(--danger);">${escapeHtml(item.lastError)}</span>` : '<span>Not in active Aria2/Rclone tasks</span>'}</div>
+                        <div class="ops-item-actions"></div>
+                    `;
+                    const actions = card.querySelector('.ops-item-actions');
+                    const retryAllBtn = document.createElement('button');
+                    retryAllBtn.type = 'button';
+                    retryAllBtn.className = 'btn btn-sm btn-accent';
+                    retryAllBtn.textContent = item.retrying ? 'Retrying…' : 'Retry All';
+                    retryAllBtn.disabled = Boolean(item.retrying);
+                    retryAllBtn.addEventListener('click', async () => {
+                        retryAllBtn.disabled = true;
+                        retryAllBtn.textContent = 'Uploading…';
+                        const res = await fetch('./api/uploads/retry', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ relPath: item.relPath })
+                        });
+                        const { ok, data } = await readJsonSafe(res);
+                        showToast(ok ? `Uploaded ${item.name}` : (data?.error || 'Retry failed'), ok ? 'success' : 'error');
+                        loadUploadQueue();
+                    });
+                    actions.appendChild(retryAllBtn);
+
+                    if (cachedDestinations.length > 0) {
+                        const sel = document.createElement('select');
+                        sel.className = 'select';
+                        sel.style.width = 'auto';
+                        cachedDestinations.forEach((d) => {
+                            const opt = document.createElement('option');
+                            opt.value = d.id;
+                            opt.textContent = d.name;
+                            sel.appendChild(opt);
+                        });
+                        const retryOneBtn = document.createElement('button');
+                        retryOneBtn.type = 'button';
+                        retryOneBtn.className = 'btn btn-sm';
+                        retryOneBtn.textContent = 'Retry 1';
+                        retryOneBtn.addEventListener('click', async () => {
+                            retryOneBtn.disabled = true;
+                            const res = await fetch('./api/uploads/retry', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ relPath: item.relPath, destinationId: sel.value })
+                            });
+                            const { ok, data } = await readJsonSafe(res);
+                            showToast(ok ? `Copied to selected remote (local kept)` : (data?.error || 'Retry failed'), ok ? 'success' : 'error');
+                            loadUploadQueue();
+                        });
+                        actions.appendChild(sel);
+                        actions.appendChild(retryOneBtn);
+                    }
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'btn btn-sm btn-danger';
+                    delBtn.textContent = 'Delete';
+                    delBtn.addEventListener('click', async () => {
+                        if (!confirm(`Delete local file "${item.relPath}" permanently?`)) return;
+                        const res = await fetch('./api/uploads/stranded', {
+                            method: 'DELETE',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ relPath: item.relPath })
+                        });
+                        const { ok, data } = await readJsonSafe(res);
+                        showToast(ok ? 'Deleted local item' : (data?.error || 'Delete failed'), ok ? 'success' : 'error');
+                        loadUploadQueue();
+                    });
+                    actions.appendChild(delBtn);
+                    list.appendChild(card);
+                });
+            } catch (_) { }
+        }
+        document.getElementById('refreshQueueBtn')?.addEventListener('click', loadUploadQueue);
+
+        // History tab
+        async function loadHistory() {
+            const status = document.getElementById('histStatusFilter')?.value || 'all';
+            const dest = document.getElementById('histDestFilter')?.value || '';
+            const qs = new URLSearchParams({ status, destination: dest, limit: '100' }).toString();
+            try {
+                const res = await fetch(`./api/history?${qs}`);
+                const { ok, data } = await readJsonSafe(res);
+                if (!ok || !data) return;
+                const totals = data.totals || {};
+                document.getElementById('hist24h').textContent = formatBytesHuman(totals.last24hBytes);
+                document.getElementById('hist7d').textContent = formatBytesHuman(totals.last7dBytes);
+                document.getElementById('histAll').textContent = formatBytesHuman(totals.allTimeBytes);
+
+                const byRemote = data.byRemote || {};
+                const remotesEl = document.getElementById('histRemotes');
+                const destSel = document.getElementById('histDestFilter');
+                if (remotesEl) {
+                    remotesEl.innerHTML = Object.entries(byRemote).map(([r, st]) =>
+                        `<span class="tracker-pill mono tnums">${escapeHtml(r)}: ${st.successRate}% (${st.success}/${st.success + st.failed})</span>`
+                    ).join('');
+                }
+                if (destSel) {
+                    const current = destSel.value;
+                    destSel.innerHTML = '<option value="">All remotes</option>' + Object.keys(byRemote).map((r) =>
+                        `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`
+                    ).join('');
+                    destSel.value = current;
+                }
+
+                const list = document.getElementById('opsHistoryList');
+                const entries = Array.isArray(data.entries) ? data.entries : [];
+                if (!list) return;
+                if (entries.length === 0) {
+                    list.innerHTML = '<div class="empty-state">No transfer history yet</div>';
+                    return;
+                }
+                list.innerHTML = entries.map((e) => {
+                    const color = e.status === 'success' ? 'var(--ok)' : 'var(--danger)';
+                    const when = e.timestamp ? new Date(e.timestamp).toLocaleString() : '';
+                    return `<div class="ops-item">
+                        <div class="ops-item-hdr"><span>${escapeHtml(e.name)}</span><span class="mono tnums" style="color:${color};font-size:11px;">${escapeHtml(e.status)}</span></div>
+                        <div class="ops-item-meta mono tnums"><span>${escapeHtml(e.destination)}</span><span>${formatBytesHuman(e.bytes)}</span><span>${Number(e.durationSec) || 0}s</span><span>${escapeHtml(when)}</span>${e.error ? `<span style="color:var(--danger);">${escapeHtml(e.error)}</span>` : ''}</div>
+                    </div>`;
+                }).join('');
+            } catch (_) { }
+        }
+        document.getElementById('histStatusFilter')?.addEventListener('change', loadHistory);
+        document.getElementById('histDestFilter')?.addEventListener('change', loadHistory);
+        document.getElementById('clearHistoryBtn')?.addEventListener('click', async () => {
+            if (!confirm('Clear all transfer history?')) return;
+            const res = await fetch('./api/history', { method: 'DELETE' });
+            showToast(res.ok ? 'History cleared' : 'Failed to clear history', res.ok ? 'success' : 'error');
+            loadHistory();
+        });
+
+        // Maintenance strip
+        async function loadMaintenanceStatus() {
+            try {
+                const res = await fetch('./api/maintenance/status');
+                const { ok, data } = await readJsonSafe(res);
+                if (!ok || !data) return;
+                const setPill = (pillId, textId, label, info) => {
+                    const pill = document.getElementById(pillId);
+                    const text = document.getElementById(textId);
+                    if (!pill || !text) return;
+                    pill.classList.toggle('ok', info?.ok === true);
+                    pill.classList.toggle('err', info?.ok === false);
+                    if (!info?.exists || !info?.lastLine) {
+                        text.textContent = `${label}: no runs yet`;
+                    } else {
+                        text.textContent = `${label}: ${info.ok ? 'OK' : 'Error'}`;
+                        pill.title = info.lastLine;
+                    }
+                };
+                setPill('maintBackupPill', 'maintBackupText', `Backup (${data.backupKeepDays}d keep)`, data.backup);
+                setPill('maintTrackerPill', 'maintTrackerText', 'Trackers', data.tracker);
+            } catch (_) { }
+        }
+
+        document.getElementById('maintRunBackupBtn')?.addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            btn.textContent = 'Backing up…';
+            try {
+                const res = await fetch('./api/maintenance/backup', { method: 'POST' });
+                const { ok, data } = await readJsonSafe(res);
+                showToast(ok ? `Backup verified (${data.uploadedCount} files)` : (data?.error || 'Backup failed'), ok ? 'success' : 'error');
+                loadMaintenanceStatus();
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Run Backup Now';
+            }
+        });
+
+        document.getElementById('maintRefreshTrackersBtn')?.addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            btn.disabled = true;
+            btn.textContent = 'Refreshing…';
+            try {
+                const res = await fetch('./api/maintenance/trackers', { method: 'POST' });
+                const { ok, data } = await readJsonSafe(res);
+                showToast(ok ? `Loaded ${data.count} stable trackers` : (data?.error || 'Refresh failed'), ok ? 'success' : 'error');
+                loadMaintenanceStatus();
+                updateTrackerHealth(true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Refresh Trackers Now';
+            }
+        });
+
+        // Initial background polls for badges & maintenance strip
+        loadMaintenanceStatus();
+        loadUploadQueue();
+        loadCloudQuotas(false);
+        setInterval(() => {
+            loadMaintenanceStatus();
+            loadUploadQueue();
+        }, 60000);
+        setInterval(() => loadCloudQuotas(false), 10 * 60 * 1000);
     </script>
 </body>
 </html>

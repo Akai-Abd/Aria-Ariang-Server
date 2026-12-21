@@ -6,6 +6,24 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {
+    atomicWriteFile,
+    resolveSafeDataPath,
+    readUploadQueue,
+    writeUploadQueue,
+    removeQueueEntry,
+    readHistoryEntries,
+    appendHistoryEntry,
+    summarizeHistory,
+    parseLastLogStatus
+} = require('./lib/state');
+const {
+    scanStrandedItems,
+    createDiskGuard,
+    createQuotaFetcher,
+    formatRemoteFs
+} = require('./lib/ops');
+const { runCloudBackup } = require('./lib/backup');
 
 const app = express();
 const ALLOWED_ORIGIN = process.env.CORS_ORIGIN || false;
@@ -75,34 +93,21 @@ const LOG_FILE = process.env.LOG_FILE || (fs.existsSync('/logs/upload.log') ? '/
 const CLOUD_DEST_FILE = process.env.CLOUD_DEST_FILE || '/config/cloud-destinations.json';
 const RCLONE_CONF_FILE = process.env.RCLONE_CONF_FILE || '/config/rclone/rclone.conf';
 const DISK_PATH = process.env.DISK_PATH || (fs.existsSync('/data') ? '/data' : '/logs');
+const RCLONE_DOWNLOADS_ROOT = (process.env.RCLONE_DOWNLOADS_ROOT || '/downloads').replace(/\/+$/, '');
+const ARIA2_STATE_DIR = process.env.ARIA2_STATE_DIR || (fs.existsSync('/aria2-state') ? '/aria2-state' : path.dirname(LOG_FILE));
+const UPLOAD_QUEUE_FILE = process.env.UPLOAD_QUEUE_FILE || path.join(ARIA2_STATE_DIR, 'upload-queue.json');
+const HISTORY_FILE = process.env.HISTORY_FILE || path.join(ARIA2_STATE_DIR, 'history.jsonl');
+const BACKUP_LOG_FILE = process.env.BACKUP_LOG_FILE || path.join(ARIA2_STATE_DIR, 'backup.log');
+const TRACKER_LOG_FILE = process.env.TRACKER_LOG_FILE || path.join(ARIA2_STATE_DIR, 'tracker.log');
+const DISK_GUARD_MIN_FREE_GB = Number(process.env.DISK_GUARD_MIN_FREE_GB ?? 2);
+const DISK_GUARD_AUTO_RESUME = process.env.DISK_GUARD_AUTO_RESUME !== 'false';
+const BACKUP_DEST = process.env.BACKUP_DEST || '';
+const BACKUP_KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS ?? 14);
 
 function formatSizeMb(bytes) {
     const num = Number(bytes);
     const safeBytes = Number.isFinite(num) && num >= 0 ? num : 0;
     return (safeBytes / 1024 / 1024).toFixed(1) + ' MB';
-}
-
-function atomicWriteFile(filePath, content, mode) {
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const opts = mode !== undefined ? { encoding: 'utf8', mode } : 'utf8';
-    const tmpFile = `${filePath}.tmp-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-    let tmpCreated = false;
-    try {
-        fs.writeFileSync(tmpFile, content, opts);
-        tmpCreated = true;
-        fs.renameSync(tmpFile, filePath);
-    } catch (err) {
-        if (tmpCreated) {
-            try { fs.unlinkSync(tmpFile); } catch (_) { /* best-effort cleanup */ }
-        }
-        // Single-file Docker bind mounts live in a root-owned dir (EACCES) and reject rename (EBUSY).
-        if (['EACCES', 'EPERM', 'EROFS', 'EBUSY'].includes(err && err.code) && fs.existsSync(filePath)) {
-            fs.writeFileSync(filePath, content, opts);
-            return;
-        }
-        throw err;
-    }
 }
 
 function validateRcloneConfig(config) {
@@ -265,6 +270,19 @@ function getStaticSystemInfo() {
     return info;
 }
 
+const diskGuard = createDiskGuard({
+    minFreeGb: DISK_GUARD_MIN_FREE_GB,
+    autoResume: DISK_GUARD_AUTO_RESUME,
+    hysteresisGb: 0.5,
+    callAria2
+});
+const quotaFetcher = createQuotaFetcher({
+    ttlMs: 10 * 60 * 1000,
+    callRclone
+});
+const activeRetries = new Set();
+let isBackupRunning = false;
+
 async function getSystemStats() {
     const staticInfo = getStaticSystemInfo();
     const stats = {
@@ -312,6 +330,7 @@ async function getSystemStats() {
                 free: formatDiskGb(free),
                 usedPercent: total > 0 ? Math.round((used / total) * 100) : 0
             };
+            await diskGuard.evaluate(free);
         } catch (e) {
             console.error('[DISK] statfs failed:', e.message);
         }
@@ -428,6 +447,7 @@ async function fetchStats() {
 
 
     stats.system = await getSystemStats();
+    stats.diskGuard = diskGuard.getState();
     stats.services = await checkServiceHealth();
     return stats;
 }
@@ -881,6 +901,395 @@ app.post('/api/cloud/test', async (req, res) => {
 });
 
 // ========== END MULTI-CLOUD STORAGE ==========
+
+// ========== CLOUD QUOTA, DISK GUARD, QUEUE, HISTORY, TASKS & MAINTENANCE ==========
+
+// Cloud quota across all enabled destinations (cached 10m; ?refresh=true bypasses cache)
+app.get('/api/cloud/quota', async (req, res) => {
+    try {
+        const force = req.query.refresh === 'true';
+        const data = readCloudDestinations();
+        const quotas = await quotaFetcher.getQuotas(data.destinations || [], force);
+        res.json({ quotas });
+    } catch (e) {
+        console.error('[QUOTA] Failed to fetch cloud quotas:', e.message);
+        res.status(500).json({ error: e.message, quotas: [] });
+    }
+});
+
+// Disk space guard status
+app.get('/api/disk-guard', (req, res) => {
+    res.json(diskGuard.getState());
+});
+
+// Stranded / failed uploads queue
+async function collectActiveTransferNames() {
+    const names = new Set();
+    const [ariaActive, rcloneStats] = await Promise.all([
+        callAria2('tellActive', [['files']]),
+        callRclone('core/stats')
+    ]);
+    if (ariaActive && Array.isArray(ariaActive.result)) {
+        for (const task of ariaActive.result) {
+            for (const f of task.files || []) {
+                const rawPath = String(f.path || '');
+                const base = rawPath.split('/').pop();
+                if (base) names.add(base);
+                const stripped = rawPath.replace(/^\/downloads\//, '').replace(/^\/data\//, '');
+                if (stripped && stripped !== rawPath) names.add(stripped);
+            }
+        }
+    }
+    if (rcloneStats && Array.isArray(rcloneStats.transferring)) {
+        for (const tr of rcloneStats.transferring) {
+            if (tr.name) {
+                names.add(tr.name);
+                names.add(String(tr.name).split('/').pop());
+            }
+        }
+    }
+    return names;
+}
+
+app.get('/api/uploads/queue', async (req, res) => {
+    try {
+        const queue = readUploadQueue(UPLOAD_QUEUE_FILE);
+        const activeNames = await collectActiveTransferNames();
+        const items = scanStrandedItems({
+            dataDir: DISK_PATH,
+            queueItems: queue.items,
+            activeNames
+        }).map((item) => ({
+            ...item,
+            retrying: activeRetries.has(item.relPath)
+        }));
+        res.json({ items });
+    } catch (e) {
+        console.error('[QUEUE] Failed to scan stranded items:', e.message);
+        res.status(500).json({ error: e.message, items: [] });
+    }
+});
+
+async function runRcloneJobAndWait(operation, payload, maxWaitMs = 4 * 60 * 60 * 1000) {
+    const start = await callRclone(operation, { ...payload, _async: true });
+    if (!start || !start.jobid) {
+        return { ok: false, error: `Failed to start rclone job (${operation})` };
+    }
+    const deadline = Date.now() + maxWaitMs;
+    let pollFailures = 0;
+    while (Date.now() < deadline) {
+        const status = await callRclone('job/status', { jobid: start.jobid });
+        if (!status) {
+            pollFailures++;
+            if (pollFailures >= 5) {
+                await callRclone('job/stop', { jobid: start.jobid });
+                return { ok: false, error: `Lost contact with rclone job ${start.jobid}` };
+            }
+            await new Promise((r) => setTimeout(r, 1000));
+            continue;
+        }
+        pollFailures = 0;
+        if (status.finished) {
+            return status.success
+                ? { ok: true, error: '' }
+                : { ok: false, error: status.error || 'Rclone job failed' };
+        }
+        if (status.error) {
+            await callRclone('job/stop', { jobid: start.jobid });
+            return { ok: false, error: status.error };
+        }
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    await callRclone('job/stop', { jobid: start.jobid });
+    return { ok: false, error: 'Upload timed out' };
+}
+
+function getLocalSizeBytes(fullPath, isDir) {
+    try {
+        if (!isDir) return fs.statSync(fullPath).size;
+        let total = 0;
+        for (const entry of fs.readdirSync(fullPath, { withFileTypes: true })) {
+            if (entry.name.startsWith('.')) continue;
+            total += getLocalSizeBytes(path.join(fullPath, entry.name), entry.isDirectory());
+        }
+        return total;
+    } catch (_) {
+        return 0;
+    }
+}
+
+app.post('/api/uploads/retry', async (req, res) => {
+    const { relPath, destinationId } = req.body || {};
+    const safePath = resolveSafeDataPath(DISK_PATH, relPath);
+    if (!safePath || !fs.existsSync(safePath)) {
+        return res.status(400).json({ error: 'Invalid or missing file path' });
+    }
+    const cleanRel = String(relPath).replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+    if (activeRetries.has(cleanRel)) {
+        return res.status(409).json({ error: 'Retry already in progress for this item' });
+    }
+
+    const allDests = (readCloudDestinations().destinations || []).filter((d) => d && d.enabled && d.remote);
+    const targets = destinationId
+        ? allDests.filter((d) => d.id === destinationId)
+        : allDests;
+    if (targets.length === 0) {
+        return res.status(400).json({ error: 'No matching enabled cloud destination found' });
+    }
+
+    activeRetries.add(cleanRel);
+    try {
+        const isDir = fs.statSync(safePath).isDirectory();
+        const bytes = getLocalSizeBytes(safePath, isDir);
+        const itemName = path.posix.basename(cleanRel);
+        const parentRel = path.posix.dirname(cleanRel);
+        const rcloneSrcPath = path.posix.join(RCLONE_DOWNLOADS_ROOT, cleanRel);
+        const rcloneParentPath = parentRel === '.' ? RCLONE_DOWNLOADS_ROOT : path.posix.join(RCLONE_DOWNLOADS_ROOT, parentRel);
+
+        const results = [];
+        const failedDests = [];
+        let lastError = '';
+
+        for (const dest of targets) {
+            const remoteFs = formatRemoteFs(dest);
+            const t0 = Date.now();
+            const result = isDir
+                ? await runRcloneJobAndWait('sync/copy', {
+                    srcFs: rcloneSrcPath,
+                    dstFs: remoteFs.endsWith(':') ? `${remoteFs}${cleanRel}` : `${remoteFs}/${cleanRel}`
+                })
+                : await runRcloneJobAndWait('operations/copyfile', {
+                    srcFs: rcloneParentPath,
+                    srcRemote: itemName,
+                    dstFs: remoteFs,
+                    dstRemote: cleanRel
+                });
+            const durationSec = Math.max(0, Math.round((Date.now() - t0) / 1000));
+            const avgBps = durationSec > 0 ? Math.round(bytes / durationSec) : bytes;
+
+            appendHistoryEntry(HISTORY_FILE, {
+                name: itemName,
+                relPath: cleanRel,
+                bytes,
+                durationSec,
+                avgBps,
+                destination: remoteFs,
+                status: result.ok ? 'success' : 'failed',
+                error: result.error
+            });
+
+            results.push({ id: dest.id, destination: remoteFs, success: result.ok, error: result.error });
+            if (!result.ok) {
+                failedDests.push(remoteFs);
+                lastError = result.error;
+            }
+        }
+
+        const isFullRetry = !destinationId;
+        if (failedDests.length === 0 && isFullRetry) {
+            fs.rmSync(safePath, { recursive: true, force: true });
+            removeQueueEntry(UPLOAD_QUEUE_FILE, cleanRel);
+            return res.json({ success: true, removedLocal: true, results });
+        }
+
+        if (failedDests.length > 0) {
+            const queue = readUploadQueue(UPLOAD_QUEUE_FILE);
+            const prev = queue.items.find((i) => i.relPath === cleanRel);
+            const nextItems = queue.items.filter((i) => i.relPath !== cleanRel);
+            nextItems.push({
+                relPath: cleanRel,
+                name: itemName,
+                bytes,
+                failedDests,
+                lastError,
+                attempts: (Number(prev?.attempts) || 0) + 1,
+                updatedAt: new Date().toISOString()
+            });
+            writeUploadQueue(UPLOAD_QUEUE_FILE, { items: nextItems });
+            return res.status(502).json({ success: false, removedLocal: false, error: lastError, results });
+        }
+
+        return res.json({ success: true, removedLocal: false, results });
+    } catch (e) {
+        return res.status(500).json({ error: e.message });
+    } finally {
+        activeRetries.delete(cleanRel);
+    }
+});
+
+app.delete('/api/uploads/stranded', (req, res) => {
+    const relPath = req.body?.relPath || req.query?.relPath;
+    const safePath = resolveSafeDataPath(DISK_PATH, relPath);
+    if (!safePath) {
+        return res.status(400).json({ error: 'Invalid path' });
+    }
+    try {
+        if (fs.existsSync(safePath)) {
+            fs.rmSync(safePath, { recursive: true, force: true });
+        }
+        const cleanRel = String(relPath).replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+        removeQueueEntry(UPLOAD_QUEUE_FILE, cleanRel);
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Transfer history ledger
+app.get('/api/history', (req, res) => {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 1000);
+    const destFilter = typeof req.query.destination === 'string' ? req.query.destination.trim() : '';
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const allEntries = readHistoryEntries(HISTORY_FILE, 1000);
+    const { totals, byRemote } = summarizeHistory(allEntries);
+    const filtered = allEntries
+        .filter((e) => (!destFilter || e.destination === destFilter))
+        .filter((e) => (!statusFilter || statusFilter === 'all' || e.status === statusFilter))
+        .slice(-limit)
+        .reverse();
+    res.json({ entries: filtered, totals, byRemote });
+});
+
+app.delete('/api/history', (req, res) => {
+    try {
+        atomicWriteFile(HISTORY_FILE, '', 0o600);
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Interactive Aria2 task controls
+const TASK_FIELDS = ['gid', 'status', 'totalLength', 'completedLength', 'downloadSpeed', 'uploadSpeed', 'files', 'errorCode', 'errorMessage', 'connections', 'numSeeders', 'bittorrent'];
+
+function normalizeAria2Task(task) {
+    let name = task.bittorrent?.info?.name || '';
+    if (!name && Array.isArray(task.files) && task.files.length > 0) {
+        name = String(task.files[0].path || '').split('/').pop();
+    }
+    if (!name) name = task.gid || 'Unknown';
+    const total = Number(task.totalLength) || 0;
+    const completed = Number(task.completedLength) || 0;
+    return {
+        gid: task.gid,
+        name,
+        status: task.status || 'unknown',
+        totalLength: total,
+        completedLength: completed,
+        progress: total > 0 ? Math.min(100, (completed / total) * 100) : 0,
+        size: formatSizeMb(total),
+        downloadSpeed: Number(task.downloadSpeed) || 0,
+        uploadSpeed: Number(task.uploadSpeed) || 0,
+        connections: Number(task.connections) || 0,
+        numSeeders: Number(task.numSeeders) || 0,
+        errorCode: task.errorCode || '',
+        errorMessage: task.errorMessage || ''
+    };
+}
+
+app.get('/api/tasks', async (req, res) => {
+    const [activeRes, waitingRes, stoppedRes] = await Promise.all([
+        callAria2('tellActive', [TASK_FIELDS]),
+        callAria2('tellWaiting', [0, 50, TASK_FIELDS]),
+        callAria2('tellStopped', [0, 50, TASK_FIELDS])
+    ]);
+    res.json({
+        active: Array.isArray(activeRes?.result) ? activeRes.result.map(normalizeAria2Task) : [],
+        waiting: Array.isArray(waitingRes?.result) ? waitingRes.result.map(normalizeAria2Task) : [],
+        stopped: Array.isArray(stoppedRes?.result) ? stoppedRes.result.map(normalizeAria2Task) : []
+    });
+});
+
+app.post('/api/tasks/add', async (req, res) => {
+    const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
+    if (!/^(https?:\/\/|ftp:\/\/|magnet:\?)/i.test(uri)) {
+        return res.status(400).json({ error: 'URI must start with http://, https://, ftp://, or magnet:?' });
+    }
+    const result = await callAria2('addUri', [[uri]]);
+    if (!result || result.error || !result.result) {
+        return res.status(502).json({ error: result?.error?.message || 'Failed to add task to Aria2' });
+    }
+    res.json({ success: true, gid: result.result });
+});
+
+app.post('/api/tasks/:action', async (req, res) => {
+    const action = req.params.action;
+    const gid = typeof req.body?.gid === 'string' ? req.body.gid.trim() : '';
+    const map = {
+        pause: { method: 'pause', needsGid: true },
+        unpause: { method: 'unpause', needsGid: true },
+        remove: { method: 'remove', needsGid: true },
+        'remove-result': { method: 'removeDownloadResult', needsGid: true },
+        'pause-all': { method: 'pauseAll', needsGid: false },
+        'unpause-all': { method: 'unpauseAll', needsGid: false }
+    };
+    const spec = map[action];
+    if (!spec) {
+        return res.status(404).json({ error: 'Unknown task action' });
+    }
+    if (spec.needsGid && !/^[A-Za-z0-9]+$/.test(gid)) {
+        return res.status(400).json({ error: 'Valid gid is required' });
+    }
+    const result = await callAria2(spec.method, spec.needsGid ? [gid] : []);
+    if (!result || result.error) {
+        return res.status(502).json({ error: result?.error?.message || `Aria2 ${spec.method} failed` });
+    }
+    res.json({ success: true, result: result.result });
+});
+
+// Maintenance status & actions
+app.get('/api/maintenance/status', (req, res) => {
+    res.json({
+        backup: parseLastLogStatus(BACKUP_LOG_FILE),
+        tracker: parseLastLogStatus(TRACKER_LOG_FILE),
+        backupKeepDays: BACKUP_KEEP_DAYS
+    });
+});
+
+app.post('/api/maintenance/backup', async (req, res) => {
+    if (isBackupRunning) {
+        return res.status(409).json({ error: 'Backup is already running' });
+    }
+    isBackupRunning = true;
+    try {
+        const result = await runCloudBackup({
+            stateDir: ARIA2_STATE_DIR,
+            cloudDestFile: CLOUD_DEST_FILE,
+            stagingRoot: DISK_PATH,
+            rcloneStagingRoot: RCLONE_DOWNLOADS_ROOT,
+            backupDest: BACKUP_DEST,
+            keepDays: BACKUP_KEEP_DAYS,
+            destinations: readCloudDestinations().destinations || [],
+            callRclone,
+            backupLogFile: BACKUP_LOG_FILE
+        });
+        if (!result.success) {
+            return res.status(502).json(result);
+        }
+        res.json(result);
+    } finally {
+        isBackupRunning = false;
+    }
+});
+
+app.post('/api/maintenance/trackers', async (req, res) => {
+    lastTrackerFetch = 0;
+    const trackers = await getWorkingTrackers();
+    if (!trackers || trackers.length === 0) {
+        return res.status(502).json({ success: false, error: 'Failed to fetch stable tracker list' });
+    }
+    const rpcRes = await callAria2('changeGlobalOption', [{ 'bt-tracker': trackers.join(',') }]);
+    if (!rpcRes || rpcRes.error) {
+        return res.status(502).json({ success: false, error: rpcRes?.error?.message || 'Failed to update Aria2 trackers' });
+    }
+    cachedAriaTrackerCount = trackers.length;
+    try {
+        fs.appendFileSync(TRACKER_LOG_FILE, `${new Date().toUTCString()} [INFO] Refreshed ${trackers.length} trackers via dashboard\n`, { encoding: 'utf8', mode: 0o600 });
+    } catch (_) { /* best effort */ }
+    res.json({ success: true, count: trackers.length });
+});
+
+// ========== END OPS SUITE ==========
 
 // API endpoint for recent logs
 app.get('/api/logs', (req, res) => {

@@ -448,6 +448,223 @@ EOF
     pass "upload.sh keeps local files when multi-file task root cannot be resolved"
 }
 
+# --- Test 10: upload.sh records failed upload in queue + history.jsonl ---
+test_upload_records_failure_queue_and_history() {
+    local tdir="$TMP_ROOT/upload_queue_fail"
+    mkdir -p "$tdir/bin" "$tdir/cfg" "$tdir/dl"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" == *"/operations/copyfile"* ]]; then
+    echo '{"jobid":91}'
+    exit 0
+fi
+if [[ "$*" == *"/job/status"* ]]; then
+    echo '{"finished":true,"success":false,"error":"quota exceeded"}'
+    exit 0
+fi
+exit 0
+EOF
+    chmod +x "$tdir/bin/curl"
+    cat > "$tdir/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+    chmod +x "$tdir/bin/sleep"
+
+    sed "s|/downloads|$tdir/dl|g" "$REPO_ROOT/script/upload.sh" > "$tdir/upload.sh"
+    chmod +x "$tdir/upload.sh"
+    echo "hello world" > "$tdir/dl/fail.bin"
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"media","enabled":true}]}' > "$tdir/cfg/cloud-destinations.json"
+    touch "$tdir/cfg/upload.log" "$tdir/cfg/script.conf" "$tdir/cfg/aria2.conf"
+
+    PATH="$tdir/bin:$PATH" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        CLOUD_DEST_FILE="$tdir/cfg/cloud-destinations.json" \
+        ARIA2_CONF="$tdir/cfg/aria2.conf" \
+        SCRIPT_CONF="$tdir/cfg/script.conf" \
+        LOG_FILE="$tdir/cfg/upload.log" \
+        LOCK_FILE="$tdir/cfg/upload.lock" \
+        UPLOAD_QUEUE_FILE="$tdir/cfg/upload-queue.json" \
+        HISTORY_FILE="$tdir/cfg/history.jsonl" \
+        STABILITY_WAIT=0 POLL_INTERVAL=0 \
+        bash "$tdir/upload.sh" "" 1 "$tdir/dl/fail.bin" >/dev/null 2>&1 || true
+
+    if ! [ -s "$tdir/cfg/upload-queue.json" ] || ! jq -e '.items | length == 1 and .[0].relPath == "fail.bin"' "$tdir/cfg/upload-queue.json" >/dev/null 2>&1; then
+        fail "upload.sh records failed upload in upload-queue.json" "bad queue: $(cat "$tdir/cfg/upload-queue.json" 2>/dev/null || echo missing)"
+        return
+    fi
+    if ! [ -s "$tdir/cfg/history.jsonl" ] || ! jq -e '.status == "failed" and .name == "fail.bin" and .destination == "gdrive:media"' "$tdir/cfg/history.jsonl" >/dev/null 2>&1; then
+        fail "upload.sh appends failed record to history.jsonl" "bad history: $(cat "$tdir/cfg/history.jsonl" 2>/dev/null || echo missing)"
+        return
+    fi
+    pass "upload.sh records failed upload in queue and history ledger"
+}
+
+# --- Test 11: upload.sh clears queue entry and records success in history.jsonl ---
+test_upload_clears_queue_and_records_success() {
+    local tdir="$TMP_ROOT/upload_queue_ok"
+    mkdir -p "$tdir/bin" "$tdir/cfg" "$tdir/dl"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" == *"/operations/copyfile"* ]]; then
+    echo '{"jobid":92}'
+    exit 0
+fi
+if [[ "$*" == *"/job/status"* ]]; then
+    echo '{"finished":true,"success":true}'
+    exit 0
+fi
+exit 0
+EOF
+    chmod +x "$tdir/bin/curl"
+    cat > "$tdir/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+    chmod +x "$tdir/bin/sleep"
+
+    sed "s|/downloads|$tdir/dl|g" "$REPO_ROOT/script/upload.sh" > "$tdir/upload.sh"
+    chmod +x "$tdir/upload.sh"
+    echo "hello ok" > "$tdir/dl/ok.bin"
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"media","enabled":true}]}' > "$tdir/cfg/cloud-destinations.json"
+    echo '{"items":[{"relPath":"ok.bin","name":"ok.bin","failedDests":["gdrive:media"],"attempts":1}]}' > "$tdir/cfg/upload-queue.json"
+    touch "$tdir/cfg/upload.log" "$tdir/cfg/script.conf" "$tdir/cfg/aria2.conf"
+
+    PATH="$tdir/bin:$PATH" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        CLOUD_DEST_FILE="$tdir/cfg/cloud-destinations.json" \
+        ARIA2_CONF="$tdir/cfg/aria2.conf" \
+        SCRIPT_CONF="$tdir/cfg/script.conf" \
+        LOG_FILE="$tdir/cfg/upload.log" \
+        LOCK_FILE="$tdir/cfg/upload.lock" \
+        UPLOAD_QUEUE_FILE="$tdir/cfg/upload-queue.json" \
+        HISTORY_FILE="$tdir/cfg/history.jsonl" \
+        STABILITY_WAIT=0 POLL_INTERVAL=0 \
+        bash "$tdir/upload.sh" "" 1 "$tdir/dl/ok.bin" >/dev/null 2>&1
+
+    if ! jq -e '.items | length == 0' "$tdir/cfg/upload-queue.json" >/dev/null 2>&1; then
+        fail "upload.sh clears queue entry on success" "remaining: $(cat "$tdir/cfg/upload-queue.json")"
+        return
+    fi
+    if ! jq -e '.status == "success" and .name == "ok.bin" and .bytes == 9' "$tdir/cfg/history.jsonl" >/dev/null 2>&1; then
+        fail "upload.sh records success entry with bytes in history.jsonl" "bad history: $(cat "$tdir/cfg/history.jsonl" 2>/dev/null || echo missing)"
+        return
+    fi
+    pass "upload.sh clears queue entry and records success in history ledger"
+}
+
+# --- Test 12: backup.sh prunes only YYYYMMDD snapshots older than BACKUP_KEEP_DAYS ---
+test_backup_prunes_old_snapshots() {
+    local tdir="$TMP_ROOT/backup_prune"
+    mkdir -p "$tdir/bin" "$tdir/downloads" "$tdir/config"
+    local log="$tdir/curl_args.log"
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$MOCK_CURL_LOG"
+if [[ "$*" == *"/operations/list"* ]]; then
+    if [[ "$*" == *"Aria2Backups\""* && "$*" != *"Aria2Backups/"* ]]; then
+        printf '{"list":[{"Name":"20200101","IsDir":true},{"Name":"20991231","IsDir":true},{"Name":"keep-notes","IsDir":true},{"Name":"readme.txt","IsDir":false}]}\n200\n'
+    else
+        printf '{"list":[{"Name":"aria2.conf.sanitized"}]}\n200\n'
+    fi
+else
+    printf '{}\n200\n'
+fi
+EOF
+    chmod +x "$tdir/bin/curl"
+
+    echo '{"destinations":[{"name":"GDrive","remote":"gdrive","path":"","enabled":true}]}' > "$tdir/config/cloud-destinations.json"
+    PATH="$tdir/bin:$PATH" MOCK_CURL_LOG="$log" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        BACKUP_KEEP_DAYS=14 \
+        CLOUD_DEST_FILE="$tdir/config/cloud-destinations.json" \
+        BACKUP_STAGING_ROOT="$tdir/downloads" \
+        bash "$REPO_ROOT/script/backup.sh" >/dev/null 2>&1
+
+    if ! grep -q '/operations/purge' "$log"; then
+        fail "backup.sh calls operations/purge for old snapshots" "no purge call in: $(cat "$log")"
+        return
+    fi
+    if ! grep -q '20200101' "$log"; then
+        fail "backup.sh purges 20200101 snapshot" "missing 20200101 in purge args"
+        return
+    fi
+    if grep -q '20991231' "$log" && grep '/operations/purge' "$log" | grep -q '20991231'; then
+        fail "backup.sh keeps newer snapshot 20991231" "20991231 was purged"
+        return
+    fi
+    if grep '/operations/purge' "$log" | grep -q 'keep-notes'; then
+        fail "backup.sh ignores non-date folders when pruning" "keep-notes was purged"
+        return
+    fi
+    pass "backup.sh prunes only YYYYMMDD snapshots older than BACKUP_KEEP_DAYS"
+}
+
+# --- Test 13: restore.sh lists and restores snapshots with .bak and chmod 600 ---
+test_restore_list_and_apply() {
+    local tdir="$TMP_ROOT/restore_test"
+    mkdir -p "$tdir/bin" "$tdir/config/script" "$tdir/downloads"
+    echo "old-script-conf" > "$tdir/config/script.conf"
+    echo '{"destinations":[]}' > "$tdir/config/cloud-destinations.json"
+
+    cat > "$tdir/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$*" == *"/operations/list"* ]]; then
+    printf '{"list":[{"Name":"20261220","IsDir":true},{"Name":"20261221","IsDir":true},{"Name":"misc","IsDir":true}]}\n200\n'
+    exit 0
+fi
+if [[ "$*" == *"/sync/copy"* ]]; then
+    # Extract dstFs local staging directory and write mock restored files
+    dst=$(printf '%s\n' "$*" | sed -n 's/.*"dstFs"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+    mkdir -p "$dst"
+    echo "restored-script-conf" > "$dst/script.conf"
+    echo '{"destinations":[{"name":"Restored","remote":"gdrive","path":"","enabled":true}]}' > "$dst/cloud-destinations.json"
+    printf '{}\n200\n'
+    exit 0
+fi
+printf '{}\n200\n'
+EOF
+    chmod +x "$tdir/bin/curl"
+
+    local list_out
+    list_out=$(PATH="$tdir/bin:$PATH" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        BACKUP_DEST="gdrive:Aria2Backups" \
+        CONFIG_DIR="$tdir/config" \
+        CLOUD_DEST_FILE="$tdir/config/cloud-destinations.json" \
+        RESTORE_STAGING_ROOT="$tdir/downloads" \
+        bash "$REPO_ROOT/script/restore.sh" --list 2>&1 || true)
+
+    if ! grep -q '20261221' <<< "$list_out" || grep -q 'misc' <<< "$list_out"; then
+        fail "restore.sh --list prints only YYYYMMDD snapshots" "got: $list_out"
+        return
+    fi
+
+    PATH="$tdir/bin:$PATH" \
+        RCLONE_USER=u RCLONE_PASS=p \
+        BACKUP_DEST="gdrive:Aria2Backups" \
+        CONFIG_DIR="$tdir/config" \
+        CLOUD_DEST_FILE="$tdir/config/cloud-destinations.json" \
+        RESTORE_STAGING_ROOT="$tdir/downloads" \
+        bash "$REPO_ROOT/script/restore.sh" 20261221 --yes >/dev/null 2>&1
+
+    if [ "$(cat "$tdir/config/script.conf")" != "restored-script-conf" ]; then
+        fail "restore.sh restores script.conf" "got: $(cat "$tdir/config/script.conf")"
+        return
+    fi
+    if [ ! -f "$tdir/config/script.conf.bak" ] || [ "$(cat "$tdir/config/script.conf.bak")" != "old-script-conf" ]; then
+        fail "restore.sh creates .bak before overwriting" "missing or wrong .bak"
+        return
+    fi
+    if [ "$(stat -c '%a' "$tdir/config/script.conf" 2>/dev/null || stat -f '%Lp' "$tdir/config/script.conf")" != "600" ]; then
+        fail "restore.sh sets chmod 600 on restored config files" "wrong mode"
+        return
+    fi
+    pass "restore.sh lists YYYYMMDD snapshots and restores safely with .bak and chmod 600"
+}
+
 test_backup_shared_staging_and_timeout
 test_core_delete_multiple_torrents_with_spaces
 test_core_rpc_escaping_and_timeout
@@ -457,6 +674,10 @@ test_upload_rotates_after_lock
 test_upload_subfolder_single_file_preserves_siblings
 test_upload_subfolder_multifile_preserves_siblings
 test_upload_multifile_without_rpc_keeps_files
+test_upload_records_failure_queue_and_history
+test_upload_clears_queue_and_records_success
+test_backup_prunes_old_snapshots
+test_restore_list_and_apply
 
 echo "---"
 echo "Passed: $PASS  Failed: $FAIL"

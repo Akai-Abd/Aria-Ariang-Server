@@ -345,3 +345,150 @@ test('GET /api/tracker-health diffs Aria2 loaded trackers against NewTrackon sta
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 });
+
+test('ops routes support queue, quota, history, tasks, and maintenance safely', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexly-ops-int-'));
+    const dataDir = path.join(tmpDir, 'data');
+    const stateDir = path.join(tmpDir, 'state');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'stranded.bin'), 'hello world');
+    fs.writeFileSync(path.join(stateDir, 'aria2.conf'), 'rpc-secret=supersecret\nbt-tracker=udp://x:1\nmax-tries=0\n');
+    fs.writeFileSync(path.join(stateDir, 'backup.log'), 'Mon [BACKUP] Backup complete.\n');
+    fs.writeFileSync(path.join(stateDir, 'tracker.log'), 'Mon [INFO] BT trackers successfully added to Aria2 !\n');
+    fs.writeFileSync(path.join(stateDir, 'history.jsonl'), JSON.stringify({
+        timestamp: new Date().toISOString(),
+        name: 'movie.mkv',
+        relPath: 'movie.mkv',
+        bytes: 2048,
+        durationSec: 2,
+        avgBps: 1024,
+        destination: 'gdrive:media',
+        status: 'success',
+        error: ''
+    }) + '\n');
+
+    const ariaCalls = [];
+    const mockAria2 = http.createServer((req, res) => {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+            const payload = JSON.parse(body || '{}');
+            ariaCalls.push(payload.method);
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            if (payload.method === 'aria2.tellActive') {
+                return res.end(JSON.stringify({ result: [{ gid: 'g1', status: 'active', totalLength: '100', completedLength: '50', downloadSpeed: '10', uploadSpeed: '0', files: [{ path: '/downloads/active.mkv' }] }] }));
+            }
+            if (payload.method === 'aria2.tellWaiting') {
+                return res.end(JSON.stringify({ result: [] }));
+            }
+            if (payload.method === 'aria2.tellStopped') {
+                return res.end(JSON.stringify({ result: [] }));
+            }
+            if (payload.method === 'aria2.addUri') {
+                return res.end(JSON.stringify({ result: 'g-new' }));
+            }
+            return res.end(JSON.stringify({ result: 'OK' }));
+        });
+    });
+
+    const mockRclone = http.createServer((req, res) => {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            if (req.url === '/operations/about') {
+                return res.end(JSON.stringify({ total: 1000, used: 920, free: 80 }));
+            }
+            if (req.url === '/operations/copyfile' || req.url === '/sync/copy') {
+                return res.end(JSON.stringify({ jobid: 501 }));
+            }
+            if (req.url === '/operations/list') {
+                return res.end(JSON.stringify({ list: [{ Name: 'aria2.conf.sanitized', IsDir: false }] }));
+            }
+            if (req.url === '/job/status') {
+                return res.end(JSON.stringify({ finished: true, success: true }));
+            }
+            return res.end(JSON.stringify({}));
+        });
+    });
+
+    const mockTrackon = http.createServer((req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('udp://good.example:1337/announce\n');
+    });
+
+    await new Promise((r) => mockAria2.listen(0, '127.0.0.1', r));
+    await new Promise((r) => mockRclone.listen(0, '127.0.0.1', r));
+    await new Promise((r) => mockTrackon.listen(0, '127.0.0.1', r));
+
+    process.env.ARIA2_URL = `http://127.0.0.1:${mockAria2.address().port}/jsonrpc`;
+    process.env.RCLONE_URL = `http://127.0.0.1:${mockRclone.address().port}`;
+    process.env.NEWTRACKON_URL = `http://127.0.0.1:${mockTrackon.address().port}/api/stable`;
+    process.env.DISK_PATH = dataDir;
+    process.env.ARIA2_STATE_DIR = stateDir;
+
+    const mod = loadServer(tmpDir);
+    fs.writeFileSync(process.env.CLOUD_DEST_FILE, JSON.stringify({
+        destinations: [{ id: 'gd1', name: 'GDrive', remote: 'gdrive', path: 'media', enabled: true }]
+    }));
+    const server = http.createServer(mod.app);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+
+    try {
+        // 1. Upload queue detects stranded.bin and blocks traversal delete
+        const queueRes = await requestJson(server, 'GET', '/api/uploads/queue');
+        assert.equal(queueRes.status, 200);
+        assert.equal(queueRes.data.items.some((i) => i.relPath === 'stranded.bin'), true);
+
+        const badDel = await requestJson(server, 'DELETE', '/api/uploads/stranded', { relPath: '../escape' });
+        assert.equal(badDel.status, 400);
+
+        // 2. Cloud quota returns 92% warning
+        const quotaRes = await requestJson(server, 'GET', '/api/cloud/quota?refresh=true');
+        assert.equal(quotaRes.status, 200);
+        assert.equal(quotaRes.data.quotas[0].usedPercent, 92);
+        assert.equal(quotaRes.data.quotas[0].warning, true);
+
+        // 3. History ledger returns totals & remote stats
+        const histRes = await requestJson(server, 'GET', '/api/history');
+        assert.equal(histRes.status, 200);
+        assert.equal(histRes.data.totals.allTimeBytes, 2048);
+        assert.equal(histRes.data.byRemote['gdrive:media'].successRate, 100);
+
+        // 4. Task list + addUri validation + pause action
+        const tasksRes = await requestJson(server, 'GET', '/api/tasks');
+        assert.equal(tasksRes.status, 200);
+        assert.equal(tasksRes.data.active[0].gid, 'g1');
+        const badUri = await requestJson(server, 'POST', '/api/tasks/add', { uri: 'javascript:alert(1)' });
+        assert.equal(badUri.status, 400);
+        const addRes = await requestJson(server, 'POST', '/api/tasks/add', { uri: 'magnet:?xt=urn:btih:12345' });
+        assert.equal(addRes.status, 200);
+        assert.equal(addRes.data.gid, 'g-new');
+        const pauseRes = await requestJson(server, 'POST', '/api/tasks/pause', { gid: 'g1' });
+        assert.equal(pauseRes.status, 200);
+        assert.equal(ariaCalls.includes('aria2.pause'), true);
+
+        // 5. Maintenance status + backup + trackers refresh
+        const maintRes = await requestJson(server, 'GET', '/api/maintenance/status');
+        assert.equal(maintRes.status, 200);
+        assert.equal(maintRes.data.backup.ok, true);
+        const bkpRes = await requestJson(server, 'POST', '/api/maintenance/backup');
+        assert.equal(bkpRes.status, 200);
+        assert.equal(bkpRes.data.success, true);
+        const trkRes = await requestJson(server, 'POST', '/api/maintenance/trackers');
+        assert.equal(trkRes.status, 200);
+        assert.equal(trkRes.data.count, 1);
+    } finally {
+        delete process.env.ARIA2_URL;
+        delete process.env.RCLONE_URL;
+        delete process.env.NEWTRACKON_URL;
+        delete process.env.DISK_PATH;
+        delete process.env.ARIA2_STATE_DIR;
+        await new Promise((r) => server.close(r));
+        await new Promise((r) => mockAria2.close(r));
+        await new Promise((r) => mockRclone.close(r));
+        await new Promise((r) => mockTrackon.close(r));
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+});

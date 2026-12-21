@@ -48,6 +48,12 @@ if [ -d "aria2/upload.log" ]; then
     rm -rf "aria2/upload.log"
 fi
 [ ! -f "aria2/upload.log" ] && touch "aria2/upload.log"
+[ ! -f "aria2/history.jsonl" ] && touch "aria2/history.jsonl"
+[ ! -f "aria2/backup.log" ] && touch "aria2/backup.log"
+[ ! -f "aria2/tracker.log" ] && touch "aria2/tracker.log"
+if [ ! -s "aria2/upload-queue.json" ]; then
+    echo '{"items":[]}' > "aria2/upload-queue.json"
+fi
 
 if [ ! -s "cloud-destinations.json" ]; then
     echo '{"destinations":[]}' > "cloud-destinations.json"
@@ -168,7 +174,7 @@ fi
 
 chmod 750 downloads aria2 rclone filebrowser-data
 chmod 755 script
-chmod 600 .env aria2/upload.log
+chmod 600 .env aria2/upload.log aria2/history.jsonl aria2/backup.log aria2/tracker.log aria2/upload-queue.json
 [ -f "filebrowser-data/config.yaml" ] && chmod 600 filebrowser-data/config.yaml
 [ -f "filebrowser-data/filebrowser.sqlite" ] && chmod 600 filebrowser-data/filebrowser.sqlite
 [ -f ".htpasswd" ] && chmod 644 .htpasswd

@@ -17,6 +17,7 @@ services:
       - RCLONE_USER=${RCLONE_USER:?RCLONE_USER must be set in .env}
       - RCLONE_PASS=${RCLONE_PASS:?RCLONE_PASS must be set in .env}
       - BACKUP_DEST=${BACKUP_DEST:-}
+      - BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
     # Uncomment to enable inbound BitTorrent/DHT peers (also open 6888 TCP/UDP in VPS firewall/VCN)
     # ports:
     #   - "6888:6888/tcp"
@@ -160,12 +161,18 @@ services:
       - PORTAINER_URL=http://portainer:9000
       - DASHBOARD_USER=${DASHBOARD_USER:-}
       - DASHBOARD_PASS=${DASHBOARD_PASS:-}
+      - ARIA2_STATE_DIR=/aria2-state
+      - DISK_GUARD_MIN_FREE_GB=${DISK_GUARD_MIN_FREE_GB:-2}
+      - DISK_GUARD_AUTO_RESUME=${DISK_GUARD_AUTO_RESUME:-true}
+      - BACKUP_DEST=${BACKUP_DEST:-}
+      - BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
     volumes:
       - /proc:/host/proc:ro
       - /etc/os-release:/host/etc/os-release:ro
       - /etc/hostname:/host/etc/hostname:ro
       - ./aria2/upload.log:/logs/upload.log:rw
-      - ./downloads:/data:ro
+      - ./aria2:/aria2-state:rw
+      - ./downloads:/data:rw
       - ./cloud-destinations.json:/config/cloud-destinations.json:rw
       - ./rclone:/config/rclone:rw
     depends_on:

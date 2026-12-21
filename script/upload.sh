@@ -13,6 +13,8 @@ SCRIPT_CONF="${SCRIPT_CONF:-/config/script.conf}"
 ARIA2_RPC_URL="${ARIA2_RPC_URL:-}"
 LOG_FILE="${LOG_FILE:-/config/upload.log}"
 LOCK_FILE="${LOCK_FILE:-/config/upload.lock}"
+UPLOAD_QUEUE_FILE="${UPLOAD_QUEUE_FILE:-/config/upload-queue.json}"
+HISTORY_FILE="${HISTORY_FILE:-/config/history.jsonl}"
 LOG_MAX_BYTES=1048576  # 1MB — copytruncate when exceeded
 
 STABILITY_WAIT="${STABILITY_WAIT:-15}"
@@ -53,6 +55,103 @@ rotate_log() {
             cp "$LOG_FILE" "${LOG_FILE}.1"
             : > "$LOG_FILE"
         fi
+    fi
+}
+
+rotate_history() {
+    if [ -f "$HISTORY_FILE" ]; then
+        local size
+        size=$(stat -c%s "$HISTORY_FILE" 2>/dev/null || stat -f%z "$HISTORY_FILE" 2>/dev/null || echo 0)
+        if [ "$size" -gt "$LOG_MAX_BYTES" ]; then
+            local tmp="${HISTORY_FILE}.tmp"
+            tail -n 500 "$HISTORY_FILE" > "$tmp" && cat "$tmp" > "$HISTORY_FILE" && rm -f "$tmp"
+        fi
+    fi
+}
+
+get_target_bytes() {
+    local target="$1"
+    if [ -d "$target" ]; then
+        du -sb "$target" 2>/dev/null | awk '{print $1}' || echo 0
+    elif [ -f "$target" ]; then
+        stat -c%s "$target" 2>/dev/null || stat -f%z "$target" 2>/dev/null || echo 0
+    else
+        echo 0
+    fi
+}
+
+record_history() {
+    local status="$1" dest="$2" bytes="$3" duration_sec="$4" err_msg="$5"
+    [ -z "$HISTORY_FILE" ] && return 0
+    rotate_history
+    local avg_bps=0 ts
+    if [ "$duration_sec" -gt 0 ] && [ "$bytes" -gt 0 ]; then
+        avg_bps=$((bytes / duration_sec))
+    elif [ "$bytes" -gt 0 ]; then
+        avg_bps="$bytes"
+    fi
+    ts="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    jq -cn \
+        --arg timestamp "$ts" \
+        --arg name "$TOP_NAME" \
+        --arg relPath "$REL_TARGET" \
+        --argjson bytes "${bytes:-0}" \
+        --argjson durationSec "${duration_sec:-0}" \
+        --argjson avgBps "${avg_bps:-0}" \
+        --arg destination "$dest" \
+        --arg status "$status" \
+        --arg error "$err_msg" \
+        '{timestamp:$timestamp,name:$name,relPath:$relPath,bytes:$bytes,durationSec:$durationSec,avgBps:$avgBps,destination:$destination,status:$status,error:$error}' \
+        >> "$HISTORY_FILE" 2>/dev/null || log "[WARN] Failed to write history entry"
+}
+
+upsert_queue_failure() {
+    local failed_json="$1" last_error="$2" bytes="$3"
+    [ -z "$UPLOAD_QUEUE_FILE" ] && return 0
+    local ts tmp existing='{"items":[]}'
+    ts="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+    if [ -s "$UPLOAD_QUEUE_FILE" ] && jq -e '.items | type == "array"' "$UPLOAD_QUEUE_FILE" >/dev/null 2>&1; then
+        existing="$(cat "$UPLOAD_QUEUE_FILE")"
+    fi
+    tmp="${UPLOAD_QUEUE_FILE}.tmp.$$"
+    if printf '%s' "$existing" | jq \
+        --arg relPath "$REL_TARGET" \
+        --arg name "$TOP_NAME" \
+        --argjson bytes "${bytes:-0}" \
+        --argjson failedDests "$failed_json" \
+        --arg lastError "$last_error" \
+        --arg ts "$ts" \
+        '
+        .items = (
+            (.items | map(select(.relPath != $relPath)))
+            + [{
+                relPath: $relPath,
+                name: $name,
+                bytes: $bytes,
+                failedDests: $failedDests,
+                lastError: $lastError,
+                attempts: (((.items | map(select(.relPath == $relPath)) | .[0].attempts) // 0) + 1),
+                updatedAt: $ts
+            }]
+        )
+        ' > "$tmp" 2>/dev/null; then
+        mv "$tmp" "$UPLOAD_QUEUE_FILE"
+    else
+        rm -f "$tmp"
+        log "[WARN] Failed to update upload queue file"
+    fi
+}
+
+remove_queue_entry() {
+    [ -z "$UPLOAD_QUEUE_FILE" ] || [ ! -s "$UPLOAD_QUEUE_FILE" ] && return 0
+    if ! jq -e '.items | type == "array"' "$UPLOAD_QUEUE_FILE" >/dev/null 2>&1; then
+        return 0
+    fi
+    local tmp="${UPLOAD_QUEUE_FILE}.tmp.$$"
+    if jq --arg relPath "$REL_TARGET" '.items |= map(select(.relPath != $relPath))' "$UPLOAD_QUEUE_FILE" > "$tmp" 2>/dev/null; then
+        mv "$tmp" "$UPLOAD_QUEUE_FILE"
+    else
+        rm -f "$tmp"
     fi
 }
 
@@ -392,12 +491,17 @@ sleep "$STABILITY_WAIT"
 log "[INFO] Uploading to ${#CLEAN_DESTS[@]} destination(s)"
 
 ALL_SUCCESS=true
+TARGET_BYTES="$(get_target_bytes "$FINAL_TARGET")"
+TARGET_BYTES="${TARGET_BYTES:-0}"
+FAILED_DESTS=()
+LAST_UPLOAD_ERROR=""
 
 for DEST in "${CLEAN_DESTS[@]}"; do
     log "[INFO] Uploading to: $DEST"
 
     UPLOAD_ATTEMPT=1
     DEST_SUCCESS=false
+    DEST_START=$(date +%s)
     while [ "$UPLOAD_ATTEMPT" -le "$MAX_UPLOAD_RETRIES" ]; do
         if do_upload "$DEST"; then
             log "[SUCCESS] Upload to $DEST finished: $TOP_NAME"
@@ -413,14 +517,24 @@ for DEST in "${CLEAN_DESTS[@]}"; do
         UPLOAD_ATTEMPT=$((UPLOAD_ATTEMPT + 1))
     done
 
-    if [ "$DEST_SUCCESS" = false ]; then
+    DEST_END=$(date +%s)
+    DEST_DURATION=$((DEST_END - DEST_START))
+    [ "$DEST_DURATION" -lt 0 ] && DEST_DURATION=0
+
+    if [ "$DEST_SUCCESS" = true ]; then
+        record_history "success" "$DEST" "$TARGET_BYTES" "$DEST_DURATION" ""
+    else
         log "[ERROR] Upload to $DEST FAILED after $MAX_UPLOAD_RETRIES attempts"
+        LAST_UPLOAD_ERROR="Upload to $DEST failed after $MAX_UPLOAD_RETRIES attempts"
+        record_history "failed" "$DEST" "$TARGET_BYTES" "$DEST_DURATION" "$LAST_UPLOAD_ERROR"
+        FAILED_DESTS+=("$DEST")
         ALL_SUCCESS=false
     fi
 done
 
 if [ "$ALL_SUCCESS" = true ]; then
     log "[SUCCESS] All uploads complete for: $TOP_NAME — cleaning up local files"
+    remove_queue_entry
     [ -f "${FINAL_TARGET}.aria2" ] && rm -f "${FINAL_TARGET}.aria2"
     if [ -d "$FINAL_TARGET" ]; then
         find "$FINAL_TARGET" -name "*.aria2" -delete 2>/dev/null || true
@@ -431,6 +545,8 @@ if [ "$ALL_SUCCESS" = true ]; then
     rm -rf "$FINAL_TARGET"
     exit 0
 else
+    FAILED_JSON=$(printf '%s\n' "${FAILED_DESTS[@]}" | jq -R . | jq -s .)
+    upsert_queue_failure "$FAILED_JSON" "$LAST_UPLOAD_ERROR" "$TARGET_BYTES"
     log "[ERROR] Some destinations failed for: $TOP_NAME — local files kept"
     exit 1
 fi
