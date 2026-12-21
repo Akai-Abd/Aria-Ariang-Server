@@ -3,7 +3,7 @@
 > **Project**: Aria-Ariang Server  
 > **Author**: ABDURRAHMAN  
 > **Document Version**: 2.1.0  
-> **Release Tag**: `v1.2.1` (`main`)  
+> **Release Tag**: `v1.2.2` (`main`)  
 > **Created**: 2026-06-23  
 > **Last Updated**: 2026-12-21  
 > **License**: MIT (Copyright © 2015–2026 ABDURRAHMAN)  
@@ -738,7 +738,7 @@ curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/de
 
 1. On **local machine**, tag and push:
    ```bash
-   git tag v1.2.1 && git push origin v1.2.1
+   git tag v1.2.2 && git push origin v1.2.2
    ```
 2. Wait for **Build and Push Docker Images** to finish green in GitHub Actions.
 3. On **Oracle Cloud VPS**, pull & recreate:
@@ -808,4 +808,4 @@ docker compose up -d --no-deps --force-recreate dashboard
 
 ---
 
-> **Last updated**: 2026-12-21 (`v1.2.1`)
+> **Last updated**: 2026-12-21 (`v1.2.2`)

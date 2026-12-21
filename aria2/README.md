@@ -2,7 +2,7 @@
 
 A high-performance **Aria2** image (`p3terx/aria2-pro` base) with an integrated **s6 `crond` service** for automated daily BitTorrent tracker refreshes and secret-redacted config backups, plus multi-architecture support (`linux/amd64`, `linux/arm64`).
 
-Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) stack (`v1.2.1`).
+Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server) stack (`v1.2.2`).
 
 ---
 
