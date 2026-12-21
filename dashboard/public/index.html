@@ -1971,10 +1971,19 @@
                     <div class="chart-tooltip-row"><span style="color:var(--accent-down)">Down</span><span>${formatSpeed(dp.val)} MB/s</span></div>
                     <div class="chart-tooltip-row"><span style="color:var(--accent-up)">Up</span><span>${formatSpeed(up.val)} MB/s</span></div>
                 `;
-                const onRight = xPct > 65;
-                elChartTooltip.style.left = onRight ? 'auto' : `calc(${xPct.toFixed(1)}% + 12px)`;
-                elChartTooltip.style.right = onRight ? `calc(${(100 - xPct).toFixed(1)}% + 12px)` : 'auto';
+                elChartTooltip.style.right = 'auto';
+                elChartTooltip.style.left = '0px';
                 elChartTooltip.classList.add('visible');
+                const plotW = elChartPlot ? elChartPlot.clientWidth : 0;
+                const tipW = elChartTooltip.offsetWidth;
+                if (plotW > 0 && tipW > 0) {
+                    const anchorX = (xPct / 100) * plotW;
+                    const rawLeft = anchorX + 12 + tipW <= plotW - 4
+                        ? anchorX + 12
+                        : anchorX - tipW - 12;
+                    const clampedLeft = Math.max(4, Math.min(rawLeft, plotW - tipW - 4));
+                    elChartTooltip.style.left = `${clampedLeft.toFixed(1)}px`;
+                }
             }
         }
 
@@ -2053,10 +2062,23 @@
         }
 
         if (elChartPlot) {
+            elChartPlot.addEventListener('pointerdown', (e) => updateChartTooltip(e.clientX));
             elChartPlot.addEventListener('pointermove', (e) => updateChartTooltip(e.clientX));
-            elChartPlot.addEventListener('pointerleave', () => {
+            elChartPlot.addEventListener('pointercancel', () => {
                 hoverIndex = null;
                 renderHoverOverlays();
+            });
+            elChartPlot.addEventListener('pointerleave', (e) => {
+                if (e.pointerType !== 'touch') {
+                    hoverIndex = null;
+                    renderHoverOverlays();
+                }
+            });
+            document.addEventListener('pointerdown', (e) => {
+                if (hoverIndex !== null && !elChartPlot.contains(e.target)) {
+                    hoverIndex = null;
+                    renderHoverOverlays();
+                }
             });
         }
 
@@ -2524,6 +2546,7 @@
             cloudDrawer?.classList.add('open');
             cloudDrawer?.setAttribute('aria-hidden', 'false');
             cloudBackdrop?.classList.add('open');
+            document.body.classList.add('drawer-open');
             switchCloudTab(tab);
             loadCloudDestinations();
             loadCloudRemotes();
@@ -2533,6 +2556,7 @@
             cloudDrawer?.classList.remove('open');
             cloudDrawer?.setAttribute('aria-hidden', 'true');
             cloudBackdrop?.classList.remove('open');
+            document.body.classList.remove('drawer-open');
         }
 
         async function loadCloudRemotes() {
