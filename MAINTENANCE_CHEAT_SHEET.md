@@ -1,6 +1,6 @@
 # Server & Local Maintenance Cheat Sheet (`Aria-Ariang-Server`)
 
-Quick reference for Git sync, Docker operations, container management, and server administration (`v1.2.3`).
+Quick reference for Git sync, Docker operations, container management, and server administration (`v1.3.0`).
 
 ---
 
