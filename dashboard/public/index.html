@@ -402,8 +402,12 @@
         /* ========== VITALS STRIP ========== */
         .vitals-grid {
             display: grid;
-            grid-template-columns: 1.35fr 1fr 1fr 1fr 1fr;
+            grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr));
             gap: 12px;
+        }
+
+        .vitals-grid > .card {
+            min-width: 0;
         }
 
         .vital-label {
@@ -624,15 +628,79 @@
             background: var(--surface-inset);
             border: 1px solid var(--border);
             border-radius: 8px;
-            padding: 8px;
+            padding: 10px 10px 8px;
+            display: grid;
+            grid-template-columns: 58px minmax(0, 1fr);
+            grid-template-rows: minmax(0, 1fr) 16px;
+            gap: 4px 8px;
             touch-action: none;
+        }
+
+        .chart-y-axis {
+            grid-column: 1;
+            grid-row: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: flex-end;
+            font-size: 9.5px;
+            color: var(--text-dim);
+            line-height: 1;
+            user-select: none;
+        }
+
+        .chart-plot {
+            grid-column: 2;
+            grid-row: 1;
+            position: relative;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .chart-x-axis {
+            grid-column: 2;
+            grid-row: 2;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 9.5px;
+            color: #52525b;
+            user-select: none;
         }
 
         #trafficChartSvg {
             width: 100%;
             height: 100%;
             display: block;
-            overflow: visible;
+        }
+
+        .chart-crosshair {
+            display: none;
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            border-left: 1px dashed rgba(255, 255, 255, 0.24);
+            pointer-events: none;
+        }
+
+        .chart-crosshair.visible {
+            display: block;
+        }
+
+        .chart-dot {
+            display: none;
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            border: 1.5px solid var(--bg);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        .chart-dot.visible {
+            display: block;
         }
 
         .chart-tooltip {
@@ -728,6 +796,7 @@
             display: flex;
             flex-direction: column;
             gap: 14px;
+            min-width: 0;
         }
 
         .ops-group-hdr {
@@ -1081,7 +1150,7 @@
                 padding: 10px 10px 24px;
             }
             .vitals-grid {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
             }
             .vitals-grid > .card:first-child {
                 grid-column: span 1;
@@ -1266,8 +1335,22 @@
                         </div>
                     </div>
                     <div class="chart-stage" id="chartStage">
-                        <svg id="trafficChartSvg" viewBox="0 0 640 176" preserveAspectRatio="none" role="img" aria-label="Real-time download and upload traffic chart"></svg>
-                        <div class="chart-tooltip mono tnums" id="trafficTooltip" role="tooltip"></div>
+                        <div class="chart-y-axis mono tnums" id="chartYAxis" aria-hidden="true">
+                            <span>1.0 MB/s</span>
+                            <span>0.5 MB/s</span>
+                            <span>0.0 MB/s</span>
+                        </div>
+                        <div class="chart-plot" id="chartPlot">
+                            <svg id="trafficChartSvg" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Real-time download and upload traffic chart"></svg>
+                            <div class="chart-crosshair" id="chartCrosshair"></div>
+                            <div class="chart-dot" id="chartDotDown" style="background:var(--accent-down);"></div>
+                            <div class="chart-dot" id="chartDotUp" style="background:var(--accent-up);"></div>
+                            <div class="chart-tooltip mono tnums" id="trafficTooltip" role="tooltip"></div>
+                        </div>
+                        <div class="chart-x-axis mono tnums" id="chartXAxis" aria-hidden="true">
+                            <span>-60s</span>
+                            <span>now</span>
+                        </div>
                     </div>
                 </div>
 
@@ -1377,7 +1460,7 @@
                 <textarea class="textarea" id="rcloneConfText" spellcheck="false" aria-label="Raw rclone.conf editor"></textarea>
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                     <span class="status-note" id="rcloneConfStatus" role="status"></span>
-                    <button type="button" class="btn btn-accent" id="saveRcloneConfBtn">Save Config</button>
+                    <button type="button" class="btn btn-accent" id="saveRcloneConfBtn" disabled>Save Config</button>
                 </div>
             </div>
         </div>
@@ -1428,16 +1511,20 @@
         }
 
         function computeTrafficSeries(downArr, upArr, width, height) {
-            const padLeft = 56;
-            const padRight = 10;
-            const padTop = 10;
-            const padBottom = 18;
+            const padLeft = 0;
+            const padRight = 0;
+            const padTop = 4;
+            const padBottom = 4;
             const innerW = Math.max(width - padLeft - padRight, 1);
             const innerH = Math.max(height - padTop - padBottom, 1);
             const baseY = padTop + innerH;
 
-            const safeDown = Array.isArray(downArr) && downArr.length > 0 ? downArr.map((v) => Math.max(0, Number(v) || 0)) : [0];
-            const safeUp = Array.isArray(upArr) && upArr.length > 0 ? upArr.map((v) => Math.max(0, Number(v) || 0)) : [0];
+            const toFiniteNonNeg = (v) => {
+                const n = Number(v);
+                return Number.isFinite(n) && n > 0 ? n : 0;
+            };
+            const safeDown = Array.isArray(downArr) && downArr.length > 0 ? downArr.map(toFiniteNonNeg) : [0];
+            const safeUp = Array.isArray(upArr) && upArr.length > 0 ? upArr.map(toFiniteNonNeg) : [0];
             const count = Math.max(safeDown.length, safeUp.length);
 
             let maxVal = 0;
@@ -1481,6 +1568,19 @@
                 downArea: areaPath(downPoints),
                 upArea: areaPath(upPoints)
             };
+        }
+
+        async function readJsonSafe(res) {
+            const status = Number(res?.status) || 0;
+            const ok = Boolean(res?.ok);
+            let data = null;
+            try {
+                const raw = typeof res?.text === 'function' ? await res.text() : '';
+                if (raw) data = JSON.parse(raw);
+            } catch (e) {
+                data = null;
+            }
+            return { ok, status, data };
         }
 
         /* ========== TOAST & INLINE CONFIRM HELPERS ========== */
@@ -1574,22 +1674,71 @@
         let hoverIndex = null;
 
         const elChartSvg = document.getElementById('trafficChartSvg');
-        const elChartStage = document.getElementById('chartStage');
+        const elChartPlot = document.getElementById('chartPlot');
+        const elChartYAxis = document.getElementById('chartYAxis');
+        const elChartXAxis = document.getElementById('chartXAxis');
+        const elChartCrosshair = document.getElementById('chartCrosshair');
+        const elChartDotDown = document.getElementById('chartDotDown');
+        const elChartDotUp = document.getElementById('chartDotUp');
         const elChartTooltip = document.getElementById('trafficTooltip');
         const elTrafficPeak = document.getElementById('trafficPeak');
         const elTrafficAvg = document.getElementById('trafficAvg');
 
         function pushTrafficSample(downBps, upBps) {
-            historyDown.push(Math.max(0, Number(downBps) || 0));
-            historyUp.push(Math.max(0, Number(upBps) || 0));
+            const d = Number(downBps);
+            const u = Number(upBps);
+            historyDown.push(Number.isFinite(d) && d > 0 ? d : 0);
+            historyUp.push(Number.isFinite(u) && u > 0 ? u : 0);
             while (historyDown.length > MAX_TRAFFIC_SAMPLES) historyDown.shift();
             while (historyUp.length > MAX_TRAFFIC_SAMPLES) historyUp.shift();
         }
 
+        function renderHoverOverlays() {
+            if (!lastGeom || hoverIndex === null || hoverIndex < 0 || hoverIndex >= lastGeom.count) {
+                elChartCrosshair?.classList.remove('visible');
+                elChartDotDown?.classList.remove('visible');
+                elChartDotUp?.classList.remove('visible');
+                elChartTooltip?.classList.remove('visible');
+                return;
+            }
+            const dp = lastGeom.downPoints[hoverIndex];
+            const up = lastGeom.upPoints[hoverIndex];
+            const xPct = (dp.x / 600) * 100;
+            const dYPct = (dp.y / 160) * 100;
+            const uYPct = (up.y / 160) * 100;
+
+            if (elChartCrosshair) {
+                elChartCrosshair.style.left = `${xPct.toFixed(2)}%`;
+                elChartCrosshair.classList.add('visible');
+            }
+            if (elChartDotDown) {
+                elChartDotDown.style.left = `${xPct.toFixed(2)}%`;
+                elChartDotDown.style.top = `${dYPct.toFixed(2)}%`;
+                elChartDotDown.classList.add('visible');
+            }
+            if (elChartDotUp) {
+                elChartDotUp.style.left = `${xPct.toFixed(2)}%`;
+                elChartDotUp.style.top = `${uYPct.toFixed(2)}%`;
+                elChartDotUp.classList.add('visible');
+            }
+            if (elChartTooltip) {
+                const secsAgo = (lastGeom.count - 1 - hoverIndex) * 2;
+                elChartTooltip.innerHTML = `
+                    <div style="color:#71717a; margin-bottom:2px;">${secsAgo === 0 ? 'now' : `-${secsAgo}s`}</div>
+                    <div class="chart-tooltip-row"><span style="color:var(--accent-down)">Down</span><span>${formatSpeed(dp.val)} MB/s</span></div>
+                    <div class="chart-tooltip-row"><span style="color:var(--accent-up)">Up</span><span>${formatSpeed(up.val)} MB/s</span></div>
+                `;
+                const onRight = xPct > 65;
+                elChartTooltip.style.left = onRight ? 'auto' : `calc(${xPct.toFixed(1)}% + 12px)`;
+                elChartTooltip.style.right = onRight ? `calc(${(100 - xPct).toFixed(1)}% + 12px)` : 'auto';
+                elChartTooltip.classList.add('visible');
+            }
+        }
+
         function renderTrafficChart() {
             if (!elChartSvg) return;
-            const W = 640;
-            const H = 176;
+            const W = 600;
+            const H = 160;
             const sliceDown = historyDown.slice(-chartWindow);
             const sliceUp = historyUp.slice(-chartWindow);
             const g = computeTrafficSeries(sliceDown, sliceUp, W, H);
@@ -1598,21 +1747,19 @@
             if (elTrafficPeak) elTrafficPeak.textContent = `${formatSpeed(g.peakBps)} MB/s`;
             if (elTrafficAvg) elTrafficAvg.textContent = `${formatSpeed(g.avgBps)} MB/s`;
 
-            const tickFracs = [1, 0.5, 0];
-            const gridMarkup = tickFracs.map((f) => {
-                const y = (g.baseY - f * g.innerH).toFixed(1);
-                const label = `${(g.scaleMax * f / 1024 / 1024).toFixed(1)} MB/s`;
-                return `
-                    <line x1="${g.padLeft}" y1="${y}" x2="${W - g.padRight}" y2="${y}" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />
-                    <text x="${g.padLeft - 8}" y="${Number(y) + 3}" text-anchor="end" fill="#71717a" font-size="9.5" font-family="JetBrains Mono, monospace">${label}</text>
-                `;
-            }).join('');
+            if (elChartYAxis) {
+                elChartYAxis.innerHTML = [1, 0.5, 0]
+                    .map((f) => `<span>${(g.scaleMax * f / 1024 / 1024).toFixed(1)} MB/s</span>`)
+                    .join('');
+            }
+            if (elChartXAxis) {
+                elChartXAxis.innerHTML = `<span>-${chartWindow * 2}s</span><span>now</span>`;
+            }
 
-            const xLabelLeft = `-${chartWindow * 2}s`;
-            const xLabels = `
-                <text x="${g.padLeft}" y="${H - 3}" text-anchor="start" fill="#52525b" font-size="9.5" font-family="JetBrains Mono, monospace">${xLabelLeft}</text>
-                <text x="${W - g.padRight}" y="${H - 3}" text-anchor="end" fill="#52525b" font-size="9.5" font-family="JetBrains Mono, monospace">now</text>
-            `;
+            const gridMarkup = [1, 0.5, 0].map((f) => {
+                const y = (g.baseY - f * g.innerH).toFixed(1);
+                return `<line x1="0" y1="${y}" x2="${W}" y2="${y}" vector-effect="non-scaling-stroke" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 3" />`;
+            }).join('');
 
             let seriesMarkup = '';
             if (chartMode === 'bars') {
@@ -1620,12 +1767,13 @@
                 const bw = Math.max(slot * 0.34, 1.5);
                 const bars = [];
                 for (let i = 0; i < g.count; i++) {
+                    const cx = slot * i + slot / 2;
                     const dp = g.downPoints[i];
                     const up = g.upPoints[i];
                     const dh = Math.max(g.baseY - dp.y, 0);
                     const uh = Math.max(g.baseY - up.y, 0);
-                    bars.push(`<rect x="${(dp.x - bw - 0.5).toFixed(1)}" y="${dp.y.toFixed(1)}" width="${bw.toFixed(1)}" height="${dh.toFixed(1)}" rx="1" fill="var(--accent-down)" opacity="0.88" />`);
-                    bars.push(`<rect x="${(up.x + 0.5).toFixed(1)}" y="${up.y.toFixed(1)}" width="${bw.toFixed(1)}" height="${uh.toFixed(1)}" rx="1" fill="var(--accent-up)" opacity="0.88" />`);
+                    bars.push(`<rect x="${(cx - bw - 0.5).toFixed(1)}" y="${dp.y.toFixed(1)}" width="${bw.toFixed(1)}" height="${dh.toFixed(1)}" rx="1" fill="var(--accent-down)" opacity="0.88" />`);
+                    bars.push(`<rect x="${(cx + 0.5).toFixed(1)}" y="${up.y.toFixed(1)}" width="${bw.toFixed(1)}" height="${uh.toFixed(1)}" rx="1" fill="var(--accent-up)" opacity="0.88" />`);
                 }
                 seriesMarkup = bars.join('');
             } else {
@@ -1641,55 +1789,31 @@
                         </linearGradient>
                     </defs>
                     <path d="${g.downArea}" fill="url(#gradDown)" />
-                    <path d="${g.downLine}" fill="none" stroke="var(--accent-down)" stroke-width="2" stroke-linejoin="round" />
+                    <path d="${g.downLine}" fill="none" vector-effect="non-scaling-stroke" stroke="var(--accent-down)" stroke-width="2" stroke-linejoin="round" />
                     <path d="${g.upArea}" fill="url(#gradUp)" />
-                    <path d="${g.upLine}" fill="none" stroke="var(--accent-up)" stroke-width="1.8" stroke-linejoin="round" />
+                    <path d="${g.upLine}" fill="none" vector-effect="non-scaling-stroke" stroke="var(--accent-up)" stroke-width="1.8" stroke-linejoin="round" />
                 `;
             }
 
-            let hoverMarkup = '';
-            if (hoverIndex !== null && hoverIndex >= 0 && hoverIndex < g.count) {
-                const dp = g.downPoints[hoverIndex];
-                const up = g.upPoints[hoverIndex];
-                hoverMarkup = `
-                    <line x1="${dp.x.toFixed(1)}" y1="${g.padTop}" x2="${dp.x.toFixed(1)}" y2="${g.baseY}" stroke="rgba(255,255,255,0.22)" stroke-dasharray="2 3" />
-                    <circle cx="${dp.x.toFixed(1)}" cy="${dp.y.toFixed(1)}" r="3.5" fill="var(--accent-down)" stroke="#09090b" stroke-width="1.5" />
-                    <circle cx="${up.x.toFixed(1)}" cy="${up.y.toFixed(1)}" r="3.5" fill="var(--accent-up)" stroke="#09090b" stroke-width="1.5" />
-                `;
-            }
-
-            elChartSvg.innerHTML = gridMarkup + seriesMarkup + xLabels + hoverMarkup;
+            elChartSvg.innerHTML = gridMarkup + seriesMarkup;
+            renderHoverOverlays();
         }
 
         function updateChartTooltip(clientX) {
-            if (!elChartStage || !elChartTooltip || !lastGeom) return;
-            const rect = elChartStage.getBoundingClientRect();
-            const relX = ((clientX - rect.left) / Math.max(rect.width, 1)) * 640;
-            const ratio = Math.min(Math.max((relX - lastGeom.padLeft) / Math.max(lastGeom.innerW, 1), 0), 1);
+            if (!elChartPlot || !lastGeom) return;
+            const rect = elChartPlot.getBoundingClientRect();
+            const ratio = Math.min(Math.max((clientX - rect.left) / Math.max(rect.width, 1), 0), 1);
             const idx = Math.round(ratio * Math.max(lastGeom.count - 1, 0));
+            if (idx === hoverIndex) return;
             hoverIndex = idx;
-            renderTrafficChart();
-
-            const downVal = lastGeom.downPoints[idx]?.val || 0;
-            const upVal = lastGeom.upPoints[idx]?.val || 0;
-            const secsAgo = (lastGeom.count - 1 - idx) * 2;
-            elChartTooltip.innerHTML = `
-                <div style="color:#71717a; margin-bottom:2px;">${secsAgo === 0 ? 'now' : `-${secsAgo}s`}</div>
-                <div class="chart-tooltip-row"><span style="color:var(--accent-down)">Down</span><span>${formatSpeed(downVal)} MB/s</span></div>
-                <div class="chart-tooltip-row"><span style="color:var(--accent-up)">Up</span><span>${formatSpeed(upVal)} MB/s</span></div>
-            `;
-            const pctLeft = (lastGeom.downPoints[idx]?.x || 0) / 640;
-            elChartTooltip.style.left = pctLeft > 0.65 ? 'auto' : `calc(${(pctLeft * 100).toFixed(1)}% + 12px)`;
-            elChartTooltip.style.right = pctLeft > 0.65 ? `calc(${((1 - pctLeft) * 100).toFixed(1)}% + 12px)` : 'auto';
-            elChartTooltip.classList.add('visible');
+            renderHoverOverlays();
         }
 
-        if (elChartStage) {
-            elChartStage.addEventListener('pointermove', (e) => updateChartTooltip(e.clientX));
-            elChartStage.addEventListener('pointerleave', () => {
+        if (elChartPlot) {
+            elChartPlot.addEventListener('pointermove', (e) => updateChartTooltip(e.clientX));
+            elChartPlot.addEventListener('pointerleave', () => {
                 hoverIndex = null;
-                if (elChartTooltip) elChartTooltip.classList.remove('visible');
-                renderTrafficChart();
+                renderHoverOverlays();
             });
         }
 
@@ -1936,6 +2060,7 @@
         }
 
         socket.on('logs:init', (lines) => {
+            if (logsInitialized) return;
             if (Array.isArray(lines) && lines.length > 0) {
                 logsInitialized = true;
                 logBuffer = lines
@@ -1944,6 +2069,7 @@
                     .slice(-MAX_LOG_LINES)
                     .map((text) => ({ text, level: classifyLogLevel(text) }));
                 pendingWhilePaused = 0;
+                if (elLogPause) elLogPause.textContent = isLogPaused ? 'Resume' : 'Pause';
                 renderLogs();
             }
         });
@@ -1953,16 +2079,16 @@
         socket.on('logs:cleared', () => {
             logBuffer = [];
             pendingWhilePaused = 0;
-            if (isLogPaused && elLogPause) elLogPause.textContent = 'Resume';
+            if (elLogPause) elLogPause.textContent = isLogPaused ? 'Resume' : 'Pause';
             renderLogs();
         });
 
         setTimeout(() => {
             if (logsInitialized) return;
             fetch('./api/logs')
-                .then((res) => res.json())
-                .then((data) => {
-                    if (!logsInitialized && Array.isArray(data?.logs) && data.logs.length > 0) {
+                .then((res) => readJsonSafe(res))
+                .then(({ ok, data }) => {
+                    if (ok && !logsInitialized && Array.isArray(data?.logs) && data.logs.length > 0) {
                         logsInitialized = true;
                         logBuffer = data.logs
                             .map((l) => (typeof l === 'string' ? l : '').replace(ANSI_RE, '').trim())
@@ -2030,14 +2156,15 @@
                     elClearLogs.textContent = 'Clearing…';
                     try {
                         const res = await fetch('./api/logs', { method: 'DELETE' });
-                        const data = await res.json();
-                        if (res.ok && data?.success) {
+                        const { ok, status, data } = await readJsonSafe(res);
+                        if (ok && data?.success) {
                             logBuffer = [];
                             pendingWhilePaused = 0;
+                            if (elLogPause) elLogPause.textContent = isLogPaused ? 'Resume' : 'Pause';
                             renderLogs();
                             showToast('Logs cleared', 'success');
                         } else {
-                            showToast(data?.error || 'Failed to clear logs', 'error');
+                            showToast(data?.error || `Failed to clear logs (HTTP ${status})`, 'error');
                         }
                     } catch (e) {
                         showToast(`Failed to clear logs: ${e.message}`, 'error');
@@ -2057,7 +2184,10 @@
         async function updateTrackerHealth(force = false) {
             try {
                 const res = await fetch(force ? './api/tracker-health?refresh=true' : './api/tracker-health');
-                const data = await res.json();
+                const { ok, status, data } = await readJsonSafe(res);
+                if (!ok || !data) {
+                    throw new Error(`HTTP ${status}`);
+                }
                 if (elTrackerDead) elTrackerDead.textContent = `${Number(data?.working) || 0} Stable API`;
             } catch (e) {
                 if (elTrackerDead) elTrackerDead.textContent = 'API unavailable';
@@ -2071,9 +2201,9 @@
                 btnEnhance.textContent = 'Enhancing…';
                 try {
                     const res = await fetch('./api/enhance-all', { method: 'POST' });
-                    const data = await res.json();
-                    if (!res.ok || data?.success === false) {
-                        showToast(data?.error || 'Failed to enhance trackers', 'error');
+                    const { ok, status, data } = await readJsonSafe(res);
+                    if (!ok || data?.success === false) {
+                        showToast(data?.error || `Failed to enhance trackers (HTTP ${status})`, 'error');
                     } else if ((data?.enhanced || 0) === 0) {
                         showToast('No active downloads to enhance', 'info');
                     } else {
@@ -2096,9 +2226,9 @@
                 btnCleanup.textContent = 'Cleaning…';
                 try {
                     const res = await fetch('./api/tracker-cleanup');
-                    const data = await res.json();
-                    if (!res.ok || data?.success === false) {
-                        showToast(data?.error || 'Cleanup failed', 'error');
+                    const { ok, status, data } = await readJsonSafe(res);
+                    if (!ok || data?.success === false) {
+                        showToast(data?.error || `Cleanup failed (HTTP ${status})`, 'error');
                     } else {
                         showToast(`Removed ${Number(data?.removed) || 0} dead trackers`, 'success');
                     }
@@ -2166,7 +2296,8 @@
             if (!cloudNewRemote) return;
             try {
                 const res = await fetch('./api/cloud/remotes');
-                const data = await res.json();
+                const { ok, status, data } = await readJsonSafe(res);
+                if (!ok || !data) throw new Error(`HTTP ${status}`);
                 cloudNewRemote.innerHTML = '';
                 const remotes = Array.isArray(data?.remotes) ? data.remotes : [];
                 if (remotes.length === 0) {
@@ -2191,7 +2322,8 @@
             if (!cloudDestList) return;
             try {
                 const res = await fetch('./api/cloud/destinations');
-                const data = await res.json();
+                const { ok, status, data } = await readJsonSafe(res);
+                if (!ok || !data) throw new Error(`HTTP ${status}`);
                 const items = Array.isArray(data?.destinations) ? data.destinations : [];
                 cloudDestList.innerHTML = '';
                 if (items.length === 0) {
@@ -2230,10 +2362,12 @@
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ enabled: !d.enabled })
                             });
-                            if (!putRes.ok) throw new Error('Update failed');
-                            loadCloudDestinations();
+                            const { ok: putOk, status: putStatus, data: putData } = await readJsonSafe(putRes);
+                            if (!putOk) throw new Error(putData?.error || `HTTP ${putStatus}`);
+                            await loadCloudDestinations();
                         } catch (e) {
                             showToast(`Toggle failed: ${e.message}`, 'error');
+                        } finally {
                             toggleBtn.disabled = false;
                         }
                     });
@@ -2251,7 +2385,8 @@
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ remote: d.remote, path: d.path || '' })
                             });
-                            const tData = await tRes.json();
+                            const { ok: tOk, status: tStatus, data: tData } = await readJsonSafe(tRes);
+                            if (!tOk) throw new Error(tData?.error || `HTTP ${tStatus}`);
                             showToast(tData?.message || (tData?.success ? 'Connected' : 'Connection failed'), tData?.success ? 'success' : 'error');
                         } catch (e) {
                             showToast(`Test failed: ${e.message}`, 'error');
@@ -2268,14 +2403,18 @@
                     delBtn.addEventListener('click', () => {
                         armInlineConfirm(delBtn, 'Confirm?', async () => {
                             delBtn.disabled = true;
+                            delBtn.textContent = 'Removing…';
                             try {
                                 const delRes = await fetch(`./api/cloud/destinations/${encodeURIComponent(d.id)}`, { method: 'DELETE' });
-                                if (!delRes.ok) throw new Error('Delete failed');
+                                const { ok: delOk, status: delStatus, data: delData } = await readJsonSafe(delRes);
+                                if (!delOk) throw new Error(delData?.error || `HTTP ${delStatus}`);
                                 showToast('Destination removed', 'success');
-                                loadCloudDestinations();
+                                await loadCloudDestinations();
                             } catch (e) {
                                 showToast(`Delete failed: ${e.message}`, 'error');
+                            } finally {
                                 delBtn.disabled = false;
+                                delBtn.textContent = 'Delete';
                             }
                         });
                     });
@@ -2291,20 +2430,28 @@
 
         async function loadRcloneConfig() {
             if (!rcloneConfText) return;
+            rcloneConfigLoaded = false;
+            if (saveRcloneConfBtn) saveRcloneConfBtn.disabled = true;
             if (rcloneConfStatus) {
                 rcloneConfStatus.className = 'status-note';
                 rcloneConfStatus.textContent = 'Loading…';
             }
             try {
                 const res = await fetch('./api/cloud/rclone-config');
-                const data = await res.json();
-                rcloneConfText.value = data?.config || '';
+                const { ok, status, data } = await readJsonSafe(res);
+                if (!ok || !data || data.success === false || typeof data.config !== 'string') {
+                    throw new Error(data?.error || `Failed to load rclone.conf (HTTP ${status})`);
+                }
+                rcloneConfText.value = data.config;
                 rcloneConfigLoaded = true;
+                if (saveRcloneConfBtn) saveRcloneConfBtn.disabled = false;
                 if (rcloneConfStatus) rcloneConfStatus.textContent = '';
             } catch (e) {
+                rcloneConfigLoaded = false;
+                if (saveRcloneConfBtn) saveRcloneConfBtn.disabled = true;
                 if (rcloneConfStatus) {
                     rcloneConfStatus.className = 'status-note err';
-                    rcloneConfStatus.textContent = 'Failed to load rclone.conf';
+                    rcloneConfStatus.textContent = e.message || 'Failed to load rclone.conf';
                 }
             }
         }
@@ -2344,17 +2491,18 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ name, remote, path: destPath })
                 });
-                const data = await res.json();
-                if (!res.ok || data?.error) {
-                    if (cloudAddError) cloudAddError.textContent = data?.error || 'Failed to add destination.';
-                    showToast(data?.error || 'Failed to add destination', 'error');
+                const { ok, status, data } = await readJsonSafe(res);
+                if (!ok || data?.error) {
+                    const msg = data?.error || `Failed to add destination (HTTP ${status})`;
+                    if (cloudAddError) cloudAddError.textContent = msg;
+                    showToast(msg, 'error');
                     return;
                 }
                 if (cloudNewName) cloudNewName.value = '';
                 if (cloudNewPath) cloudNewPath.value = '';
                 showToast(`Added "${name}"`, 'success');
                 switchCloudTab('destinations');
-                loadCloudDestinations();
+                await loadCloudDestinations();
             } catch (e) {
                 showToast(`Failed to add destination: ${e.message}`, 'error');
             } finally {
@@ -2364,7 +2512,7 @@
         });
 
         saveRcloneConfBtn?.addEventListener('click', async () => {
-            if (!rcloneConfText) return;
+            if (!rcloneConfText || !rcloneConfigLoaded) return;
             saveRcloneConfBtn.disabled = true;
             saveRcloneConfBtn.textContent = 'Saving…';
             if (rcloneConfStatus) {
@@ -2377,8 +2525,8 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ config: rcloneConfText.value })
                 });
-                const data = await res.json();
-                if (res.ok && data?.success) {
+                const { ok, status, data } = await readJsonSafe(res);
+                if (ok && data?.success) {
                     if (rcloneConfStatus) {
                         rcloneConfStatus.className = 'status-note ok';
                         rcloneConfStatus.textContent = 'Saved and remotes refreshed.';
@@ -2386,7 +2534,7 @@
                     showToast('rclone.conf saved', 'success');
                     await loadCloudRemotes();
                 } else {
-                    const msg = data?.error || 'Failed to save config';
+                    const msg = data?.error || `Failed to save config (HTTP ${status})`;
                     if (rcloneConfStatus) {
                         rcloneConfStatus.className = 'status-note err';
                         rcloneConfStatus.textContent = msg;
@@ -2398,9 +2546,9 @@
                     rcloneConfStatus.className = 'status-note err';
                     rcloneConfStatus.textContent = `Save failed: ${e.message}`;
                 }
-                showToast('Failed to save rclone.conf', 'error');
+                showToast(`Failed to save rclone.conf: ${e.message}`, 'error');
             } finally {
-                saveRcloneConfBtn.disabled = false;
+                saveRcloneConfBtn.disabled = !rcloneConfigLoaded;
                 saveRcloneConfBtn.textContent = 'Save Config';
             }
         });
