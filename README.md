@@ -99,7 +99,7 @@ Docker Compose enforces per-container memory caps (~1.8 GB total ceiling), `json
 <td width="50%">
 
 ### Automated Maintenance
-Built-in `crond` (s6 service inside `aria2-pro`) refreshes BitTorrent trackers daily at 4:00 AM and uploads secret-redacted config backups daily at 3:00 AM.
+Built-in `crond` (s6 service inside `aria2-pro`) refreshes BitTorrent trackers daily at 4:00 AM and uploads secret-redacted config backups daily at 3:00 AM (with 1 MB log capping and `BACKUP_KEEP_DAYS` snapshot pruning). Companion CLI restore via `script/restore.sh`.
 
 </td>
 </tr>
@@ -153,10 +153,10 @@ All 6 services run on the isolated `aria2-net` Docker bridge network. Only ports
 | :--- | :--- | :---: | :--- |
 | **aria2-pro** | [`baba2580/aria2-pro:latest`](https://hub.docker.com/r/baba2580/aria2-pro) | `512m` | High-speed download engine + `crond` (trackers & backups) |
 | **nginx-proxy** | `nginx:alpine` | `128m` | Reverse proxy, TLS termination, mTLS, AriaNg static hosting |
-| **rclone** | `rclone/rclone:1.76.1` | `640m` | Multi-cloud sync engine & embedded `rclone gui` v1.2.3 |
+| **rclone** | `rclone/rclone:1.76.1` | `640m` | Multi-cloud sync engine & embedded `rclone gui` v1.2.3 (`PUID:PGID`, `HOME=/tmp`) |
 | **filebrowser** | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` | `128m` | FileBrowser Quantum web file manager & downloader (`PUID:PGID`, baseurl `/download`) |
 | **portainer** | `portainer/portainer-ce:lts` | `192m` | Container & log management UI (distroless) |
-| **dashboard** | [`baba2580/nexly-dashboard:latest`](https://hub.docker.com/r/baba2580/nexly-dashboard) | `256m` | Nexly Live WebSocket dashboard & cloud manager (`PUID:PGID`) |
+| **dashboard** | [`baba2580/nexly-dashboard:latest`](https://hub.docker.com/r/baba2580/nexly-dashboard) | `256m` | Nexly Live WebSocket dashboard, Ops Suite & cloud manager (`PUID:PGID`) |
 
 > [!NOTE]
 > **Note on `rclone/rclone:1.76.1`:** `--rc-web-gui` was superseded by `rclone gui` (GUI on `:5580`, RC API on `:5572`). Because `rclone gui` uses `createBrowserRouter` at `/`, Nginx hosts it on its own subdomain (`https://rclone.<domain>/`) with `/rclone-api/` proxied to `:5572`, and redirects `/rclone/` there. Enter `https://rclone.<domain>/rclone-api` as the RC URL when signing in.
@@ -211,7 +211,7 @@ curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/de
 ```
 
 > [!IMPORTANT]
-> After `deploy.sh` completes, update `server_name` in `aria2-nginx.conf` and install your TLS + `certs/authenticated_origin_pull_ca.pem` files (see [Step 2 — Set Up TLS Certificates & Origin Auth](#step-2--set-up-tls-certificates--origin-auth)), then restart `nginx-proxy`. On production hosts with a local `docker-compose.override.yml`, deploy with `docker compose -f docker-compose.yml`.
+> After `deploy.sh` completes, install your TLS + `certs/authenticated_origin_pull_ca.pem` files (see [Step 2 — Set Up TLS Certificates & Origin Auth](#step-2--set-up-tls-certificates--origin-auth)), then restart `nginx-proxy`. You can pass `DOMAIN=yourdomain.com` to `deploy.sh` to automatically rewrite `DOMAIN` in `.env` and `server_name` in `aria2-nginx.conf` (otherwise update `aria2-nginx.conf` manually). On production hosts with a local `docker-compose.override.yml`, deploy with `docker compose -f docker-compose.yml`.
 
 ### Option 2: Manual Setup with `setup.sh`
 
@@ -239,7 +239,7 @@ Passing `-f docker-compose.yml` ensures pre-built Docker Hub images are pulled e
 <a id="deploy-with-docker-hub"></a>
 ## Deploy with Docker Hub
 
-Multi-arch (`linux/amd64`, `linux/arm64`) images are built and published automatically on `v*` tag pushes via [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
+Multi-arch (`linux/amd64`, `linux/arm64`) images are built and published automatically on `v*` tag pushes via [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml). The workflow gates builds on dashboard unit tests (`npm --prefix dashboard test`) and shell syntax/smoke tests (`bash -n` + `bash test/scripts.test.sh`), and automatically publishes a GitHub Release from [`CHANGELOG.md`](CHANGELOG.md) on `v*` tags:
 
 | Image | Architectures | Docker Hub |
 | :--- | :---: | :--- |
@@ -273,8 +273,17 @@ DOMAIN=your.domain.com
 # RCLONE_CHECKERS=4
 # RCLONE_DRIVE_UPLOAD_CUTOFF=1000T  # Supported in docker-compose.yml (default: 1000T)
 
-# Optional: Explicit backup destination (defaults to first enabled remote + :Aria2Backups)
+# Optional: App-level HTTP Basic Auth for Nexly Live Dashboard (when not behind Cloudflare Access)
+# DASHBOARD_USER=admin
+# DASHBOARD_PASS=your_secure_password
+
+# Optional: Explicit backup destination & retention (defaults to first enabled remote + :Aria2Backups, keep 14 days)
 # BACKUP_DEST=gdrive:Aria2Backups
+# BACKUP_KEEP_DAYS=14
+
+# Optional: Disk space guard for Nexly Live Dashboard (auto-pause Aria2 below threshold)
+# DISK_GUARD_MIN_FREE_GB=2
+# DISK_GUARD_AUTO_RESUME=true
 ```
 
 > [!WARNING]
@@ -291,7 +300,7 @@ Update `server_name` in `aria2-nginx.conf` to match both `<domain>` and `rclone.
 - **Without Cloudflare (direct access):**
   1. Use Let's Encrypt / self-signed certificates in `certs/aria2.pem` and `certs/aria2.key` (or mount Certbot certs).
   2. Remove/comment `ssl_client_certificate` and `ssl_verify_client on;` in `aria2-nginx.conf`.
-  3. Re-enable `auth_basic` / `auth_basic_user_file /etc/nginx/.htpasswd;` (generated by `setup.sh` and mounted read-only at `/etc/nginx/.htpasswd`).
+  3. Re-enable `auth_basic` / `auth_basic_user_file /etc/nginx/.htpasswd;` in `aria2-nginx.conf`, uncomment the `./.htpasswd:/etc/nginx/.htpasswd:ro` mount in `docker-compose.yml`, and re-run `./setup.sh` to generate `.htpasswd` (or set `DASHBOARD_USER`/`DASHBOARD_PASS` in `.env` for app-level Basic Auth on `/live/`).
 
 ### Step 3 — Start & Verify
 
@@ -302,7 +311,7 @@ docker compose ps
 bash check.sh
 ```
 
-`nginx-proxy` waits until `filebrowser` and `dashboard` pass their healthchecks before starting.
+`nginx-proxy` waits until all 4 backend services (`aria2-pro`, `rclone`, `filebrowser`, and `dashboard`) pass their healthchecks before starting.
 
 ### First-Time AriaNg Setup (Connect to RPC)
 
@@ -359,10 +368,11 @@ Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `d
 - **Active Operations & Tracker Health:** Grouped Aria2 downloads and Rclone uploads (with indeterminate progress support), real loaded-vs-NewTrackon dead tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`POST ./api/tracker-cleanup`).
 - **Upload Log Stream:** Real-time Socket.IO tail with `All`/`Info`/`Warn`/`Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear (`DELETE ./api/logs`).
 - **Cloud Slide-Over Drawer:** Tabbed interface for **Destinations** (toggle ON/OFF, Test, inline Delete, and per-remote **Cloud Quotas** with `>= 90%` warning), **Add**, and **rclone.conf** live editor.
-- **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, multi-resolution responsive layout (`320px`–`1920px+` hardened in `v1.2.1` with touch chart inspect, safe-area insets, and drawer scroll lock), and `prefers-reduced-motion` support.
-- **Tracker data source:** Fetches stable working trackers from `https://newtrackon.com/api/stable` (cached 5 minutes; `?refresh=true` bypasses cache).
+- **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, multi-resolution responsive layout (`320px`–`1920px+` hardened in `v1.2.1` and polished in `v1.4.1` with a 6-column mobile header grid, responsive Ops Suite drawer controls, touch chart inspect, safe-area insets, and unified `syncDrawerScrollLock()` / `Escape` handling across `#cloudDrawer`, `#opsDrawer`, and `#themePanel`), and `prefers-reduced-motion` support.
+- **Tracker data source:** Fetches stable working trackers from `https://newtrackon.com/api/stable` (cached 5 minutes; `?refresh=true` bypasses cache) and diffs loaded Aria2 trackers against it (`unknown` when unreachable).
 - **Safe `rclone.conf` editing:** Validates `[remote]` INI headers, creates `rclone.conf.bak`, and writes atomically with mode `0600`.
-- **Docker runtime:** Built on `node:22-alpine` (`USER node`), overridden to `${PUID}:${PGID}` in Compose, with `CORS_ORIGIN=false` by default and `GET /api/health` for healthchecks.
+- **Docker runtime:** Built on `node:22-alpine` (`USER node`, modular backend in `dashboard/lib/{state,ops,backup}.js`), overridden to `${PUID}:${PGID}` in Compose, with `CORS_ORIGIN=false` by default, optional timing-safe HTTP Basic Auth (`DASHBOARD_USER`/`DASHBOARD_PASS`, protecting HTTP and Socket.IO while exempting `/api/health`), and `GET /api/health` for healthchecks.
+- **Compose mounts:** Mounts `./aria2:/aria2-state:rw` (for `upload-queue.json`, `history.jsonl`, `backup.log`, `tracker.log`) and `./downloads:/data:rw` (for disk guard & stranded upload management).
 
 <details>
 <summary><b>Nexly Live REST API Endpoints</b></summary>
@@ -466,7 +476,9 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 | `docker-compose.yml` | Yes | No | 6-service orchestration, memory limits, logging & healthchecks |
 | `aria2-nginx.conf` | Yes | No | Reverse proxy, TLS 1.2/1.3, mTLS, security headers & subpath routing |
 | `aria2/aria2.conf` | No | Yes | Live Aria2 config (seeded from `aria2/aria2.conf.example` by `setup.sh`) |
-| `aria2/script.conf` | Yes | No | Cleanup/filtering rules used by Aria2 hook scripts |
+| `aria2/script.conf` | Yes | No | Active cleanup settings for `delete.sh`, `clean.sh`, and `upload.sh` (`.torrent` cleanup) |
+| `aria2/history.jsonl` | No | No | Transfer history ledger (JSONL, rotated at 1 MB; seeded by `setup.sh`) |
+| `aria2/upload-queue.json` | No | No | Failed upload queue & retry state (seeded by `setup.sh`) |
 | `cloud-destinations.json` | No | No | Runtime multi-cloud target list (template: `cloud-destinations.example.json`) |
 | `rclone/rclone.conf` | No | Yes | Rclone remote definitions & OAuth tokens |
 | `certs/` | No | Yes | `aria2.pem`, `aria2.key`, `authenticated_origin_pull_ca.pem` |
@@ -481,9 +493,10 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 
 | Task | Trigger / Schedule | Behavior |
 | :--- | :--- | :--- |
-| **Multi-Cloud Upload** | `on-download-complete` (`script/upload.sh`) | Acquires `flock` (2h wait cap), waits `15s` for stability, skips if `.aria2` control files remain, resolves `.torrent` metadata via Aria2 JSON-RPC (respecting `delete-dot-torrent` in `script.conf`), uses `sync/copy` (dirs) or `operations/copyfile` (files) with configurable `curl` timeouts (`10s` connect / `60s` start / `30s` status), 5 start retries (`5s`→`120s` backoff), polls every `2s` up to `4h` (aborts after 5 consecutive failures), and retries full uploads up to 3 times (`60s`/`120s` backoff). Rotates `upload.log` at 1 MB (keeps `.1`/`.2`/`.3` via `copytruncate`). Deletes local files (and `.torrent` metadata) **only** when all enabled destinations succeed. |
-| **Task Stop / Error Cleanup** | `on-download-stop` (`script/delete.sh`) | Removes incomplete `.aria2` and partial files for errored/removed tasks according to `aria2/script.conf` (`delete-on-removed`, `delete-on-error`, `delete-on-unknown`). |
-| **Config Cloud Backup** | Daily at 3:00 AM (`script/backup.sh`) | Copies sanitized `aria2.conf` (`rpc-secret=[REDACTED]`, strips `bt-tracker=`), `script.conf`, `cloud-destinations.json`, and scripts to `BACKUP_DEST` (or first enabled remote + `:Aria2Backups`) via Rclone RC API. |
+| **Multi-Cloud Upload** | `on-download-complete` (`script/upload.sh`) | Acquires `flock` (2h wait cap), waits `15s` for stability, skips if `.aria2` control files remain, resolves target subfolders via Aria2 RPC `.result.dir` and `.torrent` metadata via JSON-RPC (respecting `delete-dot-torrent` in `script.conf`), uses `sync/copy` (dirs) or `operations/copyfile` (files) with configurable `curl` timeouts (`10s` connect / `60s` start / `30s` status), 5 start retries (`5s`→`120s` backoff), polls every `2s` up to `4h` (aborts after 5 consecutive failures), and retries full uploads up to 3 times (`60s`/`120s` backoff). Records failed uploads to `aria2/upload-queue.json` (clearing on success) and appends JSONL transfer stats to `aria2/history.jsonl` (rotated at 1 MB). Rotates `upload.log` at 1 MB (keeps `.1`/`.2`/`.3` via `copytruncate`). Deletes local files (and `.torrent` metadata) **only** when all enabled destinations succeed. |
+| **Task Stop / Error Cleanup** | `on-download-stop` (`script/delete.sh`) | Removes incomplete `.aria2` and partial files for errored/removed tasks according to `aria2/script.conf` (`delete-on-removed`, `delete-on-error`, `delete-on-unknown`), using `jq`-escaped RPC payloads (with fallback) and `curl` timeouts (`5s`/`10s`). |
+| **Config Cloud Backup** | Daily at 3:00 AM (`script/backup.sh`) | Copies sanitized `aria2.conf` (`rpc-secret=[REDACTED]`, strips `bt-tracker=`), `script.conf`, `cloud-destinations.json`, and scripts to `BACKUP_DEST` (or first enabled remote + `:Aria2Backups/<YYYYMMDD>`) via Rclone RC API (`chown`s staging dir to `PUID:PGID`, verifies upload via `operations/list`, prunes snapshots older than `BACKUP_KEEP_DAYS`). `tracker.log` and `backup.log` are capped at 1 MB (last 500 lines) in cron. |
+| **Config Restore** | Manual CLI (`script/restore.sh`) | Lists (`--list`) or restores `<YYYYMMDD>` backup snapshots (`--dry-run`, `--yes`), shows unified diffs, backs up replaced files to `*.bak`, and stages `aria2.conf.sanitized` for manual review instead of overwriting live `aria2.conf`. |
 | **BT Tracker Refresh** | Daily at 4:00 AM (`script/tracker.sh`) | Fetches tracker lists (supports `CUSTOM_TRACKER_URL`, falls back across 3 mirrors), filters IPv6 if disabled, updates `aria2.conf` and pushes live via hardened `jq` JSON-RPC. |
 | **Healthchecks** | Every 30s (`nginx-proxy`: 60s) | Built-in Docker healthchecks for `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, and `dashboard` (`portainer:lts` is distroless with no shell). |
 | **Log Rotation** | Continuous | Docker `json-file` capped at `10m` × `3` files per service. |
@@ -548,8 +561,12 @@ docker exec -it rclone rclone config
 # Run system health dashboard (trackers, disk, containers, transfer queue, cloud capacity, upload log tail)
 bash check.sh
 
-# Inspect tracker update & backup logs
+# Inspect tracker update, backup, and upload logs
 tail -n 30 aria2/tracker.log aria2/backup.log aria2/upload.log
+
+# List or dry-run restore config snapshots from cloud backup
+docker exec aria2-pro /config/script/restore.sh --list
+docker exec aria2-pro /config/script/restore.sh 20261222 --dry-run
 ```
 </details>
 
@@ -568,7 +585,7 @@ tail -n 30 aria2/tracker.log aria2/backup.log aria2/upload.log
 - **FileBrowser Quantum fails to start or rejects login:** Re-run `./setup.sh` to seed `filebrowser-data/config.yaml` (with `minLength: 10` and your `.env` admin credentials) and set `750`/`600` permissions. Check `docker logs filebrowser` and `curl http://localhost:80/download/health` inside the container.
 - **Compose builds locally on production:** A local `docker-compose.override.yml` is present — pass `-f docker-compose.yml` (or remove the override file).
 - **`rclone` Web GUI missing, broken, or shows "URL is not configured":** Ensure the `rclone.<domain>` DNS record and Cloudflare Access app exist, `certs/aria2.pem` covers `*.<domain>`, and Nginx routes `rclone.<domain>` `/` → `302 /login?url=...`, `/login` → `rclone:5580`, and `/rclone-api/` → `rclone:5572`.
-- **Local files remain after download finishes:** Inspect `aria2/upload.log` — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails.
+- **Local files remain after download finishes:** Inspect `aria2/upload.log` and the **Queue** tab in Nexly Live (`/live/`, backed by `aria2/upload-queue.json`) — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails. Use **Retry** or **Delete** in the Queue tab after resolving the issue.
 
 </details>
 
@@ -591,15 +608,26 @@ services:
 
 Then run `docker compose up -d --build`. Remove the file or pass `-f docker-compose.yml` on production servers to pull multi-arch Docker Hub images.
 
+### Running Tests
+
+```bash
+# Dashboard backend & ops suite unit tests (Node built-in runner)
+npm --prefix dashboard test
+
+# Shell script syntax checks & smoke tests
+for f in setup.sh deploy.sh check.sh script/*.sh script/core test/scripts.test.sh; do bash -n "$f"; done
+bash test/scripts.test.sh
+```
+
 ---
 
 <a id="security-architecture"></a>
 ## Security Architecture
 
 - **Cloudflare Access + Authenticated Origin Pulls (mTLS):** `nginx-proxy` enforces `ssl_verify_client on` using `certs/authenticated_origin_pull_ca.pem`, rejecting direct-to-origin requests that bypass Cloudflare.
-- **TLS 1.2/1.3 & HTTP/2:** Port `80` redirects to HTTPS; responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: strict-origin-when-cross-origin`.
-- **Token-Gated RPC:** `/jsonrpc` requires Aria2's `RPC_SECRET`; `dashboard/server.js` fails fast on missing secrets. Although `aria2.conf.example` sets `rpc-listen-all=true` and `rpc-allow-origin-all=true`, port `6800` is never published outside `aria2-net`.
-- **Least-Privilege Runtime & Files:** `filebrowser` and `nexly-dashboard` run as `${PUID}:${PGID}`. `setup.sh` sets `750` on data/config dirs (`downloads`, `aria2`, `rclone`, `filebrowser-data`) and `600` on `.env`, `rclone/rclone.conf`, `aria2/aria2.conf`, `certs/aria2.key`, `filebrowser-data/config.yaml`, `filebrowser-data/filebrowser.sqlite`, and `aria2/upload.log`.
+- **TLS 1.2/1.3 & HTTP/2:** Port `80` redirects to HTTPS; responses (including AriaNg's cached static assets) include `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: strict-origin-when-cross-origin`. Proxy blocks forward `X-Forwarded-Proto $scheme`.
+- **Token-Gated RPC & Optional Dashboard Auth:** `/jsonrpc` requires Aria2's `RPC_SECRET`; `dashboard/server.js` fails fast on missing secrets and supports optional timing-safe HTTP Basic Auth (`DASHBOARD_USER`/`DASHBOARD_PASS`, protecting HTTP and Socket.IO while exempting `/api/health`). Although `aria2.conf.example` sets `rpc-listen-all=true` and `rpc-allow-origin-all=true`, port `6800` is never published outside `aria2-net`.
+- **Least-Privilege Runtime & Files:** `rclone`, `filebrowser`, and `nexly-dashboard` run as `${PUID}:${PGID}`. `setup.sh` auto-fetches `certs/authenticated_origin_pull_ca.pem` when missing, sets `750` on data/config dirs (`downloads`, `aria2`, `rclone`, `filebrowser-data`), and sets `600` on `.env`, `rclone/rclone.conf`, `aria2/aria2.conf`, `certs/aria2.key`, `filebrowser-data/config.yaml`, `filebrowser-data/filebrowser.sqlite`, and `aria2/{upload.log,history.jsonl,backup.log,tracker.log,upload-queue.json}`.
 - **Isolated Bridge Network:** Only ports `80` and `443` are published; Aria2 (`6800`), Rclone (`5572` RC API, `5580` GUI), FileBrowser Quantum (`80`), Portainer (`9000`), and Dashboard (`3000`) communicate strictly inside `aria2-net`.
 - **Zero Secrets in Git:** `.env`, `.htpasswd`, `certs/`, `rclone/rclone.conf`, `aria2/aria2.conf`, `cloud-destinations.json`, `filebrowser-data/`, and legacy `filebrowser.db` are git-ignored; `script/backup.sh` redacts `rpc-secret` before uploading.
 
@@ -611,10 +639,10 @@ Then run `docker compose up -d --build`. Remove the file or pass `-f docker-comp
 ```
 Aria-Ariang-Server/
 ├── .github/workflows/
-│   └── docker-publish.yml          # Multi-arch Docker Hub CI (on v* tags)
+│   └── docker-publish.yml          # Test gate, multi-arch Docker Hub CI & auto GitHub Release (on v* tags)
 ├── aria2/
 │   ├── aria2.conf.example          # Tracked Aria2 config template
-│   ├── script.conf                 # Post-download cleanup & filter rules
+│   ├── script.conf                 # Active post-download cleanup settings
 │   └── README.md                   # Docker Hub overview for baba2580/aria2-pro
 ├── ariang/                         # AriaNg static SPA frontend
 ├── assets/
@@ -622,26 +650,34 @@ Aria-Ariang-Server/
 │   └── banner-cube.png             # Isometric server & cloud sync banner
 ├── certs/                          # Git-ignored TLS & AOP mTLS certificates
 ├── dashboard/                      # Nexly Live Dashboard (Node.js + Socket.IO)
-│   ├── Dockerfile                  # Dashboard container image
+│   ├── Dockerfile                  # Dashboard container image (node:22-alpine, USER node)
 │   ├── .dockerignore
 │   ├── package.json
 │   ├── server.js                   # Express + Socket.IO backend
+│   ├── lib/
+│   │   ├── backup.js               # Maintenance backup trigger & status helpers
+│   │   ├── ops.js                  # Queue, stranded scan, quota & history helpers
+│   │   └── state.js                # Atomic state file & JSONL ledger utilities
 │   ├── test/
+│   │   ├── ops.test.js             # Ops Suite unit tests (node --test)
 │   │   └── server.test.js          # Backend unit tests (node --test)
 │   ├── README.md                   # Docker Hub overview for baba2580/nexly-dashboard
 │   └── public/
-│       └── index.html              # Single-file Precision Obsidian UI
+│       └── index.html              # Single-file Precision Obsidian UI & Ops Suite
 ├── docs/                           # Design specs & implementation plans
 ├── downloads/                      # Git-ignored download volume
 ├── filebrowser-data/               # Git-ignored FileBrowser Quantum config & SQLite DB
 ├── rclone/                         # Git-ignored Rclone config directory
 ├── script/                         # Mounted to /config/script in aria2-pro
-│   ├── upload.sh                   # Locked multi-cloud uploader, curl timeouts, .torrent cleanup
-│   ├── backup.sh                   # Daily sanitized cloud config backup
+│   ├── upload.sh                   # Locked multi-cloud uploader, RPC dir targeting, queue & history
+│   ├── backup.sh                   # Daily sanitized backup, verification & retention pruning
+│   ├── restore.sh                  # CLI snapshot list/diff/restore tool
 │   ├── tracker.sh                  # Daily BT tracker updater (hardened jq RPC)
 │   ├── clean.sh                    # Post-upload cleanup helper
-│   ├── delete.sh                   # Task removal / error cleanup helper
+│   ├── delete.sh                   # Task removal / error cleanup helper (jq RPC + timeouts)
 │   └── core                        # Shared shell helpers
+├── test/
+│   └── scripts.test.sh             # Shell script smoke test suite
 ├── .env.example                    # Environment configuration template
 ├── aria2-nginx.conf                # Nginx reverse proxy, subdomain routing & mTLS config
 ├── check.sh                        # CLI system health dashboard
