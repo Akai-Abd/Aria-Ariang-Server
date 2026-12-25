@@ -1,13 +1,53 @@
+<p align="center">
+  <a href="https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.4.1"><img src="https://img.shields.io/badge/Release-v1.4.1-22c55e?logo=github&logoColor=white" alt="Release v1.4.1" /></a>
+  <img src="https://img.shields.io/badge/PRD-v2.4.0-6366f1?logo=markdown&logoColor=white" alt="PRD v2.4.0" />
+  <img src="https://img.shields.io/badge/Status-Production%20Live-16a34a" alt="Production Live" />
+  <a href="README.md"><img src="https://img.shields.io/badge/Docs-README-0ea5e9?logo=markdown&logoColor=white" alt="README" /></a>
+  <a href="DEPLOYMENT.md"><img src="https://img.shields.io/badge/Docs-Deployment%20Guide-0ea5e9?logo=markdown&logoColor=white" alt="Deployment Guide" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+</p>
+
+<div align="center">
+
+<table aria-label="Primary links">
+<tr>
+<td width="33%" align="center">
+  <a href="#4-network-architecture">
+    <strong>Network Architecture</strong>
+  </a><br />
+  <sub>Cloudflare · AOP mTLS · Nginx Routes</sub>
+</td>
+<td width="33%" align="center">
+  <a href="#8-service-definitions">
+    <strong>Services &amp; APIs</strong>
+  </a><br />
+  <sub>6 Containers · 29 REST Routes · Socket.IO</sub>
+</td>
+<td width="33%" align="center">
+  <a href="#22-cicd--deployment-guide">
+    <strong>CI/CD &amp; Runbook</strong>
+  </a><br />
+  <sub>Multi-Arch Builds · Backups · Troubleshooting</sub>
+</td>
+</tr>
+</table>
+
+</div>
+
+<p align="center"><a href="#1-executive-summary">Jump to executive summary ↓</a></p>
+
 # Aria-Ariang Server — Production Requirements Document (PRD)
 
-> **Project**: Aria-Ariang Server  
-> **Author**: ABDURRAHMAN  
-> **Document Version**: 2.4.0  
-> **Release Tag**: `v1.4.1` (`main`)  
-> **Created**: 2026-06-23  
-> **Last Updated**: 2026-12-22  
-> **License**: MIT (Copyright © 2015–2026 ABDURRAHMAN)  
-> **Status**: Production — Live
+```text
+download -> verify -> upload -> retry-safe cleanup -> monitor -> back up -> restore
+```
+
+| Field | Value | Field | Value |
+| :--- | :--- | :--- | :--- |
+| **Project** | Aria-Ariang Server | **Release Tag** | `v1.4.1` (`main`) |
+| **Author** | ABDURRAHMAN | **PRD Version** | `2.4.0` |
+| **Created** | `2026-06-23` | **Last Updated** | `2026-12-25` |
+| **License** | MIT (`2015–2026`) | **Status** | Production — Live |
 
 ---
 
@@ -24,7 +64,7 @@
    - 8.1 [Aria2 Pro — Download Engine](#81-aria2-pro--download-engine)
    - 8.2 [Nginx — Reverse Proxy](#82-nginx--reverse-proxy)
    - 8.3 [Rclone — Cloud Sync](#83-rclone--cloud-sync)
-   - 8.4 [FileBrowser — File Manager](#84-filebrowser--file-manager)
+   - 8.4 [FileBrowser Quantum — File Manager](#84-filebrowser-quantum--file-manager)
    - 8.5 [Portainer — Docker Management](#85-portainer--docker-management)
    - 8.6 [Nexly Dashboard — Real-Time Monitor (`/live/`)](#86-nexly-dashboard--real-time-monitor-live)
 9. [Automation & Scripts](#9-automation--scripts)
@@ -254,7 +294,8 @@ Docker Bridge Network: aria2-net
 | **Docker Socket** | **Not mounted** (legacy `docker-cli` and socket mount removed; uploads use Rclone RC API) |
 | **Env Vars** | `RPC_SECRET`, `PUID`, `PGID`, `TZ`, `RCLONE_RC_URL`, `RCLONE_USER`, `RCLONE_PASS`, `BACKUP_DEST`, `BACKUP_KEEP_DAYS` |
 
-#### `Dockerfile.aria2`
+<details>
+<summary><strong><code>Dockerfile.aria2</code></strong></summary>
 
 ```dockerfile
 FROM p3terx/aria2-pro
@@ -268,6 +309,8 @@ RUN mkdir -p /etc/services.d/crond && \
     printf '#!/usr/bin/with-contenv sh\nexec crond -f\n' > /etc/services.d/crond/run && \
     chmod +x /etc/services.d/crond/run
 ```
+
+</details>
 
 #### Volume Mounts
 
@@ -360,7 +403,8 @@ RUN mkdir -p /etc/services.d/crond && \
 | **Memory Limit** | `128m` |
 | **Healthcheck** | `curl -fsS http://localhost:80/download/health >/dev/null \|\| exit 1` (`30s`, `start_period: 15s`) |
 
-#### `filebrowser-config.yaml.example` (seeded to `filebrowser-data/config.yaml` by `setup.sh`)
+<details>
+<summary><strong><code>filebrowser-config.yaml.example</code> (seeded to <code>filebrowser-data/config.yaml</code> by <code>setup.sh</code>)</strong></summary>
 
 ```yaml
 http:
@@ -390,6 +434,8 @@ auth:
       minLength: 10
       signup: false
 ```
+
+</details>
 
 *(Legacy `settings.json` and `filebrowser.db` have been removed/deprecated; `settings.json` was deleted in `ed68bd9`.)*
 
@@ -457,7 +503,8 @@ auth:
   - `rclone.conf`: Live editor with dirty-state dot (`#tabConfigDirtyDot`), unsaved-changes guard (`Keep Editing` / `Discard`), `[remote]` validation, `.bak` backup, and atomic `0600` write.
 - **Resilience & Security**: Zero `alert()`/`confirm()`/`prompt()` dialogs (`armInlineConfirm()`), `try/finally` busy/disabled button guards, inline error states with Retry, dismissible 8s error toasts, safe `readJsonSafe()`, XSS escaping via `escapeHtml()` / `textContent`, relative `./api/*` paths for `/live/` subpath safety.
 
-#### Backend API Endpoints (`dashboard/server.js`)
+<details>
+<summary><strong>Backend API Endpoints (<code>dashboard/server.js</code> — 29 routes)</strong></summary>
 
 | Method | Endpoint | Description |
 |:---|:---|:---|
@@ -490,6 +537,8 @@ auth:
 | `POST` | `/api/cloud/test` | Test remote path via `operations/list` |
 | `GET` | `/api/cloud/rclone-config` | Read raw `rclone.conf` |
 | `POST` | `/api/cloud/rclone-config` | Validate INI header, create `.bak`, write mode `0600` temp file, atomic rename |
+
+</details>
 
 #### Socket.IO Events
 
@@ -618,6 +667,9 @@ Inside `aria2-pro` (`/etc/crontabs/root`, executed by s6 `crond`):
 
 ## 15. Configuration Files Inventory
 
+<details>
+<summary><strong>Full repository &amp; runtime directory tree</strong></summary>
+
 ```text
 Aria-Ariang-Server/
 ├── .env.example                                   # Environment variable template
@@ -682,6 +734,8 @@ Aria-Ariang-Server/
 └── test/
     └── scripts.test.sh                            # Shell script smoke tests (684 lines)
 ```
+
+</details>
 
 *(Git-ignored runtime files on server: `.env`, `.htpasswd`, `certs/*`, `aria2/aria2.conf`, `aria2/*.log`, `aria2/dht*.dat`, `aria2/aria2.session`, `aria2/upload.lock`, `aria2/history.jsonl`, `aria2/upload-queue.json`, `rclone/rclone.conf`, `cloud-destinations.json`, `filebrowser-data/` (`config.yaml`, `filebrowser.sqlite`, `tmp/`), legacy `filebrowser.db`, `downloads/`.)*
 
@@ -764,7 +818,8 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572` (RC API), `r
 - Legacy `~/aria2-config/` path vs `~/Aria-Ariang-Server` if migrating an older VPS checkout.
 - `aria2-nginx.conf` defines server blocks for `nexly.dpdns.org` and `rclone.nexly.dpdns.org` with `ssl_verify_client on`; there is no direct-IP HTTP fallback.
 
-### Resolved Since v2.0.0
+<details>
+<summary><strong>Resolved Since v2.0.0</strong></summary>
 
 - Global HTTP Basic Auth popups → replaced by Cloudflare Access + AOP mTLS (`6cf9bae`).
 - `docker.sock` mounted in `aria2-pro` → removed (`f2af1c4`).
@@ -787,6 +842,8 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572` (RC API), `r
 - **Dashboard responsive polish** (`v1.4.1`, `645a4cf`): 6-column mobile header grid, responsive Ops Suite drawer controls, `pointer: coarse` touch sizing, and unified `syncDrawerScrollLock()` / `Escape` handling across `#cloudDrawer`, `#opsDrawer`, and `#themePanel`.
 - **CI auto-release** (`380b9b4`): GitHub Actions automatically publishes a GitHub Release from `CHANGELOG.md` on `v*` tags after `build-and-push` succeeds.
 - **Unified Control-Plane Shell (Option B)** (`5c1fd52`, `1c5f790`, `459f764`): Merged `#cloudDrawer`, `#opsDrawer`, and maintenance strip into single accessible `#controlDrawer` (`5` ARIA tabs, focus trap, `inert`, focus restore), added inline `gid`/Pause/Remove controls + indeterminate progress in Active Operations & Tasks, separate `↓`/`↑` Peak + `KB/s`/`MB/s` formatting + legend toggles, `Sync` log filter + text search, `rclone.conf` dirty guard, `armInlineConfirm()` everywhere, WCAG AA contrast (`#90909a`), and consolidated `Trackers & Maintenance` footer.
+
+</details>
 
 ---
 
@@ -925,12 +982,20 @@ docker exec nginx-proxy nginx -t && docker exec nginx-proxy nginx -s reload
 | Nexly Live Dashboard | `https://nexly.dpdns.org/live/` |
 | Aria2 JSON-RPC | `https://nexly.dpdns.org/jsonrpc` |
 
-### Related Documentation
+### Documentation
 
-- [README.md](README.md) — User guide & overview
-- [CHANGELOG.md](CHANGELOG.md) — Release changelog & upgrade notes
-- [DEPLOYMENT.md](DEPLOYMENT.md) — Detailed deployment walkthrough
-- [MAINTENANCE_CHEAT_SHEET.md](MAINTENANCE_CHEAT_SHEET.md) — Quick CLI operations
+| Document | Contents |
+| :--- | :--- |
+| [`README.md`](README.md) | Project overview, quick start, Nexly Live UI, REST API & architecture |
+| [`DEPLOYMENT.md`](DEPLOYMENT.md) | Step-by-step local & VPS setup, Cloudflare Origin CA + mTLS, concrete examples, canonical troubleshooting |
+| [`MAINTENANCE_CHEAT_SHEET.md`](MAINTENANCE_CHEAT_SHEET.md) | Git sync workflows, Docker ops, container commands with example outputs, host maintenance |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release history, breaking changes, and upgrade notes |
+| [`dashboard/README.md`](dashboard/README.md) | Standalone `baba2580/nexly-dashboard` deployment, verification & environment variables |
+| [`aria2/README.md`](aria2/README.md) | Standalone `baba2580/aria2-pro` deployment, s6 `crond`, verification & environment variables |
+
+<details>
+<summary><strong>Design Specs &amp; Implementation Plans (<code>docs/superpowers/</code>)</strong></summary>
+
 - [docs/superpowers/specs/2026-12-21-live-precision-obsidian-design.md](docs/superpowers/specs/2026-12-21-live-precision-obsidian-design.md) — `/live/` redesign spec
 - [docs/superpowers/plans/2026-12-21-live-precision-obsidian.md](docs/superpowers/plans/2026-12-21-live-precision-obsidian.md) — `/live/` implementation plan
 - [docs/superpowers/specs/2026-12-21-live-responsive-mobile-design.md](docs/superpowers/specs/2026-12-21-live-responsive-mobile-design.md) — `/live/` responsive mobile spec (`v1.2.1`)
@@ -940,6 +1005,18 @@ docker exec nginx-proxy nginx -t && docker exec nginx-proxy nginx -s reload
 - [docs/superpowers/specs/2026-12-22-dashboard-responsive-polish-design.md](docs/superpowers/specs/2026-12-22-dashboard-responsive-polish-design.md) — Dashboard responsive polish spec (`v1.4.1`)
 - [docs/superpowers/plans/2026-12-22-dashboard-responsive-polish.md](docs/superpowers/plans/2026-12-22-dashboard-responsive-polish.md) — Dashboard responsive polish plan (`v1.4.1`)
 
+</details>
+
 ---
 
-> **Last updated**: 2026-12-25 (`v1.4.1`)
+## License
+
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for details.
+
+```text
+MIT License • Copyright (c) 2015-2026 ABDURRAHMAN
+```
+
+<p align="center">
+  <strong>Built by <a href="https://github.com/Akai-Abd">ABDURRAHMAN</a></strong> · <sub>Last updated: 2026-12-25 (<code>v1.4.1</code>)</sub>
+</p>

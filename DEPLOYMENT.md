@@ -1,8 +1,61 @@
+<p align="center">
+  <a href="https://github.com/Akai-Abd/Aria-Ariang-Server/releases/tag/v1.4.1"><img src="https://img.shields.io/badge/Release-v1.4.1-22c55e?logo=github&logoColor=white" alt="Release v1.4.1" /></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/Docs-README-0ea5e9?logo=markdown&logoColor=white" alt="README" /></a>
+  <a href="MAINTENANCE_CHEAT_SHEET.md"><img src="https://img.shields.io/badge/Docs-Cheat%20Sheet-0ea5e9?logo=markdown&logoColor=white" alt="Maintenance Cheat Sheet" /></a>
+  <a href="Aria-Ariang%20Server.md"><img src="https://img.shields.io/badge/Docs-PRD%20%26%20Architecture-6366f1?logo=markdown&logoColor=white" alt="PRD and Architecture" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+</p>
+
+<div align="center">
+
+<table aria-label="Primary links">
+<tr>
+<td width="33%" align="center">
+  <a href="#part-a-local">
+    <strong>Part A: Local HTTP</strong>
+  </a><br />
+  <sub>Laptop / PC · WSL2 · Zero TLS</sub>
+</td>
+<td width="33%" align="center">
+  <a href="#part-b-vps-cloudflare">
+    <strong>Part B: VPS + Cloudflare</strong>
+  </a><br />
+  <sub>Origin CA · mTLS · Zero Trust Access</sub>
+</td>
+<td width="33%" align="center">
+  <a href="#part-e-troubleshooting">
+    <strong>Part E: Troubleshooting</strong>
+  </a><br />
+  <sub>Portainer token · Logs · Instant fixes</sub>
+</td>
+</tr>
+</table>
+
+</div>
+
+<p align="center"><a href="#choose-your-path">Jump to deployment paths ↓</a></p>
+
 # Deployment Guide
 
-> **Goal:** Get **Aria-AriaNg Server** (`v1.4.1`) running smoothly from scratch on either your **local machine** or a **VPS** — in one clean setup step.
+Get **Aria-AriaNg Server** (`v1.4.1`) running smoothly from scratch on either your **local machine** or a **VPS** — in one clean setup step.
 
----
+```text
+choose mode -> ./setup.sh -> TLS & edge auth -> docker compose up -> ./check.sh -> connect Rclone
+```
+
+<a id="choose-your-path"></a>
+## Which Path Should I Pick?
+
+| Scenario | Go to | Mode Flag | TLS / Auth |
+| :--- | :--- | :--- | :--- |
+| Testing on my laptop/PC (Windows, macOS, Linux) | **[Part A](#part-a-local)** | `--local` | Plain `http://localhost` (no certs) |
+| Running 24/7 on a VPS with a domain on Cloudflare | **[Part B](#part-b-vps-cloudflare)** | `--cloudflare` | Origin CA + AOP mTLS + Access |
+| Running on a VPS with your own domain, *without* Cloudflare | **[Part C](#part-c-vps-direct)** | `--direct` | Let's Encrypt + HTTP Basic Auth |
+| Connecting Google Drive, OneDrive, MEGA, Dropbox, S3 | **[Part D](#part-d-rclone)** | — | OAuth via `rclone config` |
+| Fixing a broken route, login, or Portainer token | **[Part E](#part-e-troubleshooting)** | — | Canonical troubleshooting log |
+
+> [!IMPORTANT]
+> [setup.sh](setup.sh) supports three deployment modes (`--local`, `--cloudflare`, and `--direct`) and sets `NGINX_CONF` in `.env` automatically without modifying the tracked [aria2-nginx.conf](aria2-nginx.conf). Local installs use [aria2-nginx.local.conf](aria2-nginx.local.conf) (plain `http://localhost` + `http://rclone.localhost`, zero TLS/mTLS errors). VPS installs render a git-ignored `aria2-nginx.active.conf` for your domain. Existing production setups with no `NGINX_CONF` keep using `aria2-nginx.conf` unchanged.
 
 ## Table of Contents
 
@@ -11,17 +64,10 @@
 - [Part C: Deploy on a VPS *Without* Cloudflare](#part-c-vps-direct)
 - [Part D: Connect Cloud Storage (Optional — Rclone)](#part-d-rclone)
 - [Part E: Common Problems & Instant Fixes](#part-e-troubleshooting)
+  - [Finding the Portainer Setup Token](#portainer-setup-token)
 - [Everyday Commands](#everyday-commands)
 - [Uninstall Completely](#uninstall)
 - [What's Running After Deployment](#running-services)
-
-**Which path should I pick?**
-- **Just testing on my laptop/PC (Windows, macOS, Linux)?** → Go to **[Part A](#part-a-local)**.
-- **Running 24/7 on a VPS with a domain on Cloudflare?** → Go to **[Part B](#part-b-vps-cloudflare)**.
-- **Running on a VPS with your own domain, *without* Cloudflare?** → Go to **[Part C](#part-c-vps-direct)**.
-
-> [!IMPORTANT]
-> [setup.sh](setup.sh) supports three deployment modes (`--local`, `--cloudflare`, and `--direct`) and sets `NGINX_CONF` in `.env` automatically without modifying the tracked [aria2-nginx.conf](aria2-nginx.conf). Local installs use [aria2-nginx.local.conf](aria2-nginx.local.conf) (plain `http://localhost` + `http://rclone.localhost`, zero TLS/mTLS errors). VPS installs render a git-ignored `aria2-nginx.active.conf` for your domain. Existing production setups with no `NGINX_CONF` keep using `aria2-nginx.conf` unchanged.
 
 ---
 
@@ -29,6 +75,7 @@
 ## Part A: Run on a Local Machine
 
 ### Step 1 — Install prerequisites
+
 - **Linux (Ubuntu/Debian):** install Docker, Git, and OpenSSL:
   ```bash
   sudo apt update && sudo apt install -y git curl openssl
@@ -42,12 +89,14 @@
 Make sure nothing else is using ports `80` or `443`.
 
 ### Step 2 — Download the project
+
 ```bash
 git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
 cd Aria-Ariang-Server
 ```
 
 ### Step 3 — Run one-time local setup
+
 ```bash
 chmod +x setup.sh check.sh deploy.sh
 ./setup.sh --local
@@ -89,6 +138,7 @@ This automatically:
 > *(Optional)* Edit `.env` (`nano .env`) only if you want to change `TZ` (for example, `TZ=UTC` or `TZ=America/New_York`).
 
 ### Step 4 — Start all services & verify
+
 ```bash
 docker compose -f docker-compose.yml pull
 docker compose -f docker-compose.yml up -d --remove-orphans
@@ -100,7 +150,9 @@ bash check.sh
 ```
 All 6 containers (`aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `nexly-dashboard`) should show **Up** (`healthy` where a healthcheck exists), and Section 6 (`WEB ACCESS & NGINX MODE`) should report **Local HTTP** with HTTP `200`/`302` for all 5 routes.
 
-Example `docker compose -f docker-compose.yml ps` output:
+<details>
+<summary><strong>Example <code>docker compose ps</code> and <code>bash check.sh</code> output</strong></summary>
+
 ```text
 NAME              IMAGE                                                STATUS
 aria2-pro         baba2580/aria2-pro:latest                            Up 2 minutes (healthy)
@@ -112,7 +164,6 @@ rclone            rclone/rclone:1.76.1                                 Up 2 minu
 ```
 *(It is normal that `portainer` shows `Up` without `(healthy)` — the distroless image has no `/bin/sh`.)*
 
-Example `bash check.sh` summary *(abbreviated)*:
 ```text
    SERVICE          STATUS                         UPTIME
    aria2-pro        Up (healthy)                   2m
@@ -130,7 +181,10 @@ Example `bash check.sh` summary *(abbreviated)*:
    ✓  Rclone GUI       http://rclone.localhost/    (HTTP 302)
 ```
 
+</details>
+
 ### Step 5 — Open the apps in your browser
+
 Use **`http://`** (no certificate warning!):
 
 | App | URL | Login |
@@ -149,6 +203,7 @@ Use **`http://`** (no certificate warning!):
 - **Windows:** open Notepad as Administrator → open `C:\Windows\System32\drivers\etc\hosts` → append `127.0.0.1 rclone.localhost` → save.
 
 ### Step 6 — Connect AriaNg to Aria2 (1-time)
+
 1. Open `http://localhost/`.
 2. Go to **AriaNg Settings → RPC**.
 3. Fill in these exact values *(local example)*:
@@ -165,11 +220,13 @@ Use **`http://`** (no certificate warning!):
 ## Part B: Deploy on a VPS with Cloudflare (Recommended)
 
 ### What you need before starting
+
 - A fresh **Ubuntu/Debian VPS** (1 GB RAM minimum, **2 GB+ recommended**; e.g. Oracle Cloud Always Free ARM, Hetzner, DigitalOcean)
 - A **domain name** added to Cloudflare (free plan is enough)
 - SSH access to your VPS
 
 ### Step 1 — Set up Cloudflare DNS & SSL mode
+
 > *Examples below use `example.com` and `203.0.113.10` — replace them with **your** real domain and VPS IP.*
 
 1. In Cloudflare **DNS → Records**, add two **A records** pointing to your VPS public IP, both with **Proxy status = Proxied (orange cloud)**:
@@ -182,10 +239,12 @@ Use **`http://`** (no certificate warning!):
 2. Go to **SSL/TLS → Overview** and set encryption mode to **Full (strict)**.
 
 ### Step 2 — Open firewall ports on your VPS provider
+
 - **Most VPS providers:** allow inbound **TCP `22`**, **TCP `80`**, and **TCP `443`**.
 - **Oracle Cloud (important extra step):** go to **Networking → Virtual Cloud Networks → your VCN → Default Security List → Add Ingress Rules** and add TCP `80` and TCP `443` from `0.0.0.0/0` (or Cloudflare IP ranges). Add TCP/UDP `6888` only if you enable inbound BitTorrent/DHT in [docker-compose.yml](docker-compose.yml).
 
 ### Step 3 — Run the automated installer on your VPS
+
 SSH into your server and run [deploy.sh](deploy.sh) with your domain (no `https://`, no trailing slash):
 ```bash
 # Replace example.com with your domain
@@ -198,6 +257,7 @@ This installs system packages (`git`, `curl`, `jq`, `apache2-utils`, `iptables-p
 > If you prefer manual setup instead of `deploy.sh`, install Docker (`curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker "$USER" && newgrp docker`), clone the repo, and run `./setup.sh --cloudflare --domain yourdomain.com`.
 
 ### Step 4 — Review `.env` (optional)
+
 Your domain and generated secrets are already saved in `.env` (`setup.sh` rejects empty or `changeme` values). Edit `.env` only if you want to customize timezone, Rclone tuning, or `BACKUP_DEST`:
 ```bash
 nano .env
@@ -209,6 +269,7 @@ grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)
 ```
 
 ### Step 5 — Install Cloudflare Origin CA + enable Authenticated Origin Pulls
+
 1. In Cloudflare, go to **SSL/TLS → Origin Server → Create Certificate**:
    - Keep **Generate private key and CSR with Cloudflare**
    - Hostnames *(example)*: `example.com`, `*.example.com`
@@ -235,6 +296,7 @@ grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)
 5. In Cloudflare **SSL/TLS → Origin Server**, toggle **Authenticated Origin Pulls** to **ON**.
 
 ### Step 6 — Protect your server with Cloudflare Zero Trust Access
+
 1. Open **Cloudflare Zero Trust → Access → Applications → Add an application → Self-hosted**.
 2. **Application 1 (Main login protection):**
    - Domain 1 *(example)*: `example.com` (leave path empty)
@@ -245,6 +307,7 @@ grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)
    - Policy: **Bypass** → Everyone. *(Aria2 still enforces `RPC_SECRET`.)*
 
 ### Step 7 — Restart Nginx & verify everything
+
 ```bash
 docker compose -f docker-compose.yml up -d --remove-orphans
 docker compose -f docker-compose.yml restart nginx-proxy
@@ -445,20 +508,26 @@ Starting with Portainer CE `lts` (`2.39.4+` / `2.43+`), fresh instances require 
   kubectl logs <pod_name> -n <namespace> | grep setup_token
   ```
 - **No token showing?** Restart the `portainer` container (`docker restart portainer` or click **Restart** in Docker Desktop) and check the logs again.
-- **Optional startup overrides** (only if you want to skip or customize the token in `docker-compose.yml` under `services.portainer`):
-  ```yaml
-  portainer:
-    image: portainer/portainer-ce:lts
-    container_name: portainer
-    # Option A: disable setup token completely (only on trusted/local networks)
-    command: -H unix:///var/run/docker.sock -b /portainer/ --no-setup-token
-    # Option B: or set your own fixed token
-    # command: -H unix:///var/run/docker.sock -b /portainer/ --setup-token YOUR_CUSTOM_TOKEN
-    # Option C: or disable via environment variable
-    # environment:
-    #   - PORTAINER_NO_SETUP_TOKEN=1
-  ```
-  *(You can also pass `--admin-password <password>` or `--admin-password-file <path>` to pre-set the admin password and skip the token.)*
+
+<details>
+<summary><strong>Optional startup overrides (disable or fix <code>setup_token</code>)</strong></summary>
+
+Only if you want to skip or customize the token in `docker-compose.yml` under `services.portainer`:
+```yaml
+portainer:
+  image: portainer/portainer-ce:lts
+  container_name: portainer
+  # Option A: disable setup token completely (only on trusted/local networks)
+  command: -H unix:///var/run/docker.sock -b /portainer/ --no-setup-token
+  # Option B: or set your own fixed token
+  # command: -H unix:///var/run/docker.sock -b /portainer/ --setup-token YOUR_CUSTOM_TOKEN
+  # Option C: or disable via environment variable
+  # environment:
+  #   - PORTAINER_NO_SETUP_TOKEN=1
+```
+*(You can also pass `--admin-password <password>` or `--admin-password-file <path>` to pre-set the admin password and skip the token.)*
+
+</details>
 
 ---
 
@@ -551,4 +620,27 @@ Everything installed by [setup.sh](setup.sh) and Docker Compose lives inside Doc
 
 ---
 
-> For day-to-day management commands, see [MAINTENANCE_CHEAT_SHEET.md](MAINTENANCE_CHEAT_SHEET.md).
+## Documentation
+
+| Document | Contents |
+| :--- | :--- |
+| [`README.md`](README.md) | Project overview, quick start, Nexly Live UI, REST API & architecture |
+| [`MAINTENANCE_CHEAT_SHEET.md`](MAINTENANCE_CHEAT_SHEET.md) | Git sync workflows, Docker ops, container commands with example outputs, host maintenance |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release history, breaking changes, and upgrade notes |
+| [`Aria-Ariang Server.md`](Aria-Ariang%20Server.md) | Full Production Requirements Document (PRD) & architecture reference |
+| [`dashboard/README.md`](dashboard/README.md) | Standalone `baba2580/nexly-dashboard` deployment, verification & environment variables |
+| [`aria2/README.md`](aria2/README.md) | Standalone `baba2580/aria2-pro` deployment, s6 `crond`, verification & environment variables |
+
+---
+
+## License
+
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for details.
+
+```text
+MIT License • Copyright (c) 2015-2026 ABDURRAHMAN
+```
+
+<p align="center">
+  <strong>Built by <a href="https://github.com/Akai-Abd">ABDURRAHMAN</a></strong>
+</p>
