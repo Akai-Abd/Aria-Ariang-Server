@@ -19,7 +19,7 @@
 <br/>
 
 > **A production-ready, automated download server** that fetches files via HTTP/HTTPS/FTP/SFTP/BitTorrent,
-> syncs completed downloads to 70+ cloud providers, and ships with the **Nexly Live (Precision Obsidian)**
+> syncs completed downloads to 70+ cloud providers, and ships with the **Nexly Live (Unified Control-Plane Shell · Precision Obsidian)**
 > real-time dashboard — all behind TLS 1.2/1.3 Nginx secured by Cloudflare Access and Authenticated Origin Pulls (mTLS).
 
 <br/>
@@ -80,7 +80,7 @@ Automatic post-download uploads to OneDrive, Google Drive, Dropbox, MEGA, S3, an
 <td width="50%">
 
 ### Nexly Live Dashboard (`/live/`)
-**Precision Obsidian** real-time monitoring UI with dual-series SVG traffic chart (`Area`/`Bars`, `60s`/`120s`), host vitals, grouped active transfers, filterable log stream, tracker health controls, and a tabbed Cloud slide-over drawer.
+**Unified Control-Plane Shell** (Precision Obsidian aesthetic) with a single 5-tab **Control Center** drawer (`Tasks`, `Queue`, `History`, `Cloud`, `rclone.conf`), dual-series SVG traffic chart (`↓`/`↑` Peak, `KB/s`/`MB/s` auto-scale, legend toggles, `Area`/`Bars`, `60s`/`120s`), host vitals with real service status summary, inline Aria2 task controls, searchable log stream (`All`/`Info`/`Sync`/`Warn`/`Error`), and a consolidated **Trackers & Maintenance** footer.
 
 </td>
 <td width="50%">
@@ -170,16 +170,16 @@ All 6 services run on the isolated `aria2-net` Docker bridge network. Only ports
 <a id="services--access"></a>
 ## Services & Access
 
-All HTTP requests on port `80` redirect permanently (`301`) to HTTPS on port `443`.
+All HTTP requests on port `80` redirect permanently (`301`) to HTTPS on port `443` in VPS mode (`--cloudflare` / `--direct`); local mode (`--local`) serves plain `http://localhost` with zero TLS/mTLS redirects.
 
 | Service | Route | Auth Layer | Description |
 | :--- | :--- | :--- | :--- |
 | **AriaNg Web UI** | `/` | Cloudflare Access | Download station frontend (static assets cached 30d) |
 | **Aria2 RPC** | `/jsonrpc` | Access Bypass + `RPC_SECRET` | HTTP/WebSocket JSON-RPC endpoint for remote clients |
-| **Nexly Live Dashboard** | `/live/` | Cloudflare Access | Real-time metrics, logs, tracker health & cloud manager |
+| **Nexly Live Dashboard** | `/live/` | Cloudflare Access *(or optional Basic Auth)* | Real-time metrics, logs, inline task controls & unified Control Center |
 | **Socket.IO** | `/socket.io/` | Cloudflare Access | Live event stream for Nexly Live |
 | **FileBrowser Quantum** | `/download/` | Cloudflare Access + FileBrowser | Browse, upload (up to `10G`), and download files |
-| **Portainer CE** | `/portainer/` | Cloudflare Access + Portainer | Docker stack management (`/locales/` proxied for i18next) |
+| **Portainer CE** | `/portainer/` | Cloudflare Access + Portainer (`setup_token` on first visit) | Docker stack management (`/locales/` proxied for i18next) |
 | **Rclone Web GUI** | `https://rclone.<domain>/` | Cloudflare Access + Rclone RC | `rclone gui` SPA on `:5580` (`/rclone-api/` → `:5572`; `/rclone/` redirects here with `?url=` pre-filled) |
 
 ---
@@ -389,20 +389,28 @@ Oracle Cloud's Always Free tier (`VM.Standard.A1.Flex`, up to 4 OCPUs / 24 GB RA
 <a id="nexly-live-dashboard"></a>
 ## Nexly Live Dashboard
 
-Rebuilt in `v1.2.0` with the **Precision Obsidian** UI (single self-contained `dashboard/public/index.html`, zero frontend build step):
+Originally rebuilt in `v1.2.0` (**Precision Obsidian**) and upgraded into the **Unified Control-Plane Shell (Option B)** (`1c5f790`, `459f764`, `5c1fd52`) — still a single self-contained `dashboard/public/index.html` with **zero frontend build step** and subpath-safe relative `./api/*` calls:
 
-- **Header bar:** service status links (`Aria2`, `Rclone`, `FileBrowser`, `Portainer`), `Tasks`, `Queue`, `History`, and `Cloud` drawer triggers (with live queue count and quota warning badges), `Theme` switcher (4 Obsidian accent presets persisted in `localStorage` under `nexly-theme`), and live connection badge (`Live · 2s` / `Reconnecting…` / `Offline`).
-- **Disk Space Guard banner:** Monitors `DISK_PATH` via `statfs`, auto-pauses Aria2 below `DISK_GUARD_MIN_FREE_GB` (default `2`), and auto-resumes with `+0.5 GB` hysteresis when `DISK_GUARD_AUTO_RESUME=true`.
-- **Operations Slide-Over Drawer:** **Tasks** (add URL/magnet, Active/Waiting/Stopped views, Pause/Resume/Remove/Pause All/Resume All), **Upload Queue** (failed uploads + stranded `/downloads` files with Retry All, single-remote retry, and Delete), and **History** (24h/7d/all-time totals, per-remote success rate, filters, Clear).
-- **Maintenance strip:** Last-run status pills for nightly backup (`BACKUP_KEEP_DAYS`, default `14`) and tracker cron, plus **Run Backup Now** and **Refresh Trackers Now** actions (companion CLI restore via `script/restore.sh`).
-- **Vitals strip:** Network throughput (Down/Up MB/s), Host (OS + hostname), CPU load %, Memory usage, and Disk free/total.
-- **Real-Time Traffic chart:** Dual-series SVG chart with `Area`/`Bars` toggle, `60s`/`120s` history window, Peak/Avg readout, auto-scaled Y-axis, and hover tooltip.
-- **Active Operations & Tracker Health:** Grouped Aria2 downloads and Rclone uploads (with indeterminate progress support), real loaded-vs-NewTrackon dead tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`POST ./api/tracker-cleanup`).
-- **Upload Log Stream:** Real-time Socket.IO tail with `All`/`Info`/`Warn`/`Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear (`DELETE ./api/logs`).
-- **Cloud Slide-Over Drawer:** Tabbed interface for **Destinations** (toggle ON/OFF, Test, inline Delete, and per-remote **Cloud Quotas** with `>= 90%` warning), **Add**, and **rclone.conf** live editor.
-- **Non-blocking UX:** Toast notifications and inline confirmations instead of `alert()`/`confirm()`, multi-resolution responsive layout (`320px`–`1920px+` hardened in `v1.2.1` and polished in `v1.4.1` with a 6-column mobile header grid, responsive Ops Suite drawer controls, touch chart inspect, safe-area insets, and unified `syncDrawerScrollLock()` / `Escape` handling across `#cloudDrawer`, `#opsDrawer`, and `#themePanel`), and `prefers-reduced-motion` support.
+- **2-zone header bar:** Brand mark (`Nexly Live /live`), 4 external service status pills with `↗` indicators (`Aria2`, `Rclone`, `FileBrowser`, `Portainer`), single **`Control Center`** trigger (`Control` on narrow mobile, with live queue count `#queueCountBadge` and cloud quota warning `#quotaWarnBadge` badges), **`Theme`** menu popover (4 presets with checkmark + keyboard navigation stored in `localStorage` under `nexly-theme`: `Obsidian Sky` / `cyan-pink`, `Violet Rose` / `purple-magenta`, `Emerald Cyan` / `matrix-green`, `Indigo Sky` / `tron-blue`), and live connection pill (`Live · 2s` / `Reconnecting…` / `Offline`). Wraps into ≤2 compact rows on mobile (`≤640px`).
+- **Stale connection & Disk Space Guard banners:** When disconnected, `#staleBanner` displays the `Last update` timestamp and dims stale metrics (`.stale-dim`). Below `DISK_GUARD_MIN_FREE_GB` (default `2`), `#diskGuardBanner` auto-pauses Aria2 (with a **Resume Anyway** button) and auto-resumes with `+0.5 GB` hysteresis when `DISK_GUARD_AUTO_RESUME=true`.
+- **Vitals strip:**
+  - **Network Load (`RX / TX`):** Download & Upload throughput with auto-formatted units (`KB/s` below `1 MB/s`, otherwise `MB/s`).
+  - **Host:** Real OS + hostname and live service health summary (`All 4 services up` / `N offline`) — static fake progress bar removed.
+  - **CPU / Memory:** Live load % and RAM usage with `role="progressbar"` meters.
+  - **Disk:** Free/total storage via `statfs` — keyboard-accessible button shortcut (`Queue →`) that opens **Control Center → Queue**.
+- **Real-Time Traffic chart:** Dual-series SVG chart with **separate `↓ Peak` and `↑ Peak`** (plus `Avg`), auto-formatted `KB/s`/`MB/s` Y-axis, clickable **`Down` / `Up` legend toggles**, `Area`/`Bars` mode, `60s`/`120s` history window, crosshair hover/touch inspect, and clamped tooltip.
+- **Upload Log Stream:** Real-time Socket.IO tail (200-line client ring buffer, incremental DOM appends, ANSI stripping) with **5 filter chips** (`All`, `Info`, **`Sync`**, `Warn`, `Error`), **text search input** (`Search log lines…`), `Pause` auto-scroll, `Copy` visible logs, and inline-confirmed `Clear` (`DELETE ./api/logs`).
+- **Active Operations & Consolidated `Trackers & Maintenance` footer:**
+  - Grouped **Downloads · Aria2** and **Uploads · Rclone** with inline **`+ Add URL`** trigger, inline **Pause / Remove** buttons on Aria2 tasks (powered by exposed `gid`), indeterminate progress bars (`progress === -1`) in both **Active Operations** and **Tasks**, and actionable empty states (`+ Add URL / Magnet`, `Manage Destinations`).
+  - Consolidated **Trackers & Maintenance** footer displaying loaded-vs-NewTrackon counts (`Loaded`, `Stable API`), live **Backup** & **Trackers** status pills with inline relative timestamps, and 4 action buttons: **`Enhance All`**, **`Cleanup Dead`**, **`Refresh Trackers`**, and **`Run Backup`** (companion CLI restore via `script/restore.sh`; retention controlled by `BACKUP_KEEP_DAYS`, default `14`).
+- **Unified Control Center drawer (`#controlDrawer`):** Single accessible slide-over drawer (`540px` desktop / `100vw` mobile, `role="dialog"`, `aria-modal="true"`, focus trap, background `inert`, focus restore on close, `Escape` handling, ARIA `tablist` with arrow-key navigation) housing **5 tabs**:
+  1. **`Tasks`:** Enter-key `<form>` to add HTTP(S)/FTP/magnet URIs, `Active` / `Waiting` / `Stopped` views, indeterminate progress (`progress === -1`), per-task Pause/Resume/Remove (inline confirm), and `Pause All` / `Resume All`.
+  2. **`Queue`:** Failed uploads and stranded `/data` files, `Refresh`, retry all or single remote, and inline-confirmed `Delete`.
+  3. **`History`:** `Last 24h` / `Last 7d` / `All Time` KPI cards, per-remote success-rate pills, status/remote dropdown filters, and inline-confirmed `Clear`.
+  4. **`Cloud`:** **Cloud Quotas** summary (with `Refresh` and `>= 90%` warning badge) displayed *above* **Destinations** (toggle ON/OFF, `Test`, inline `Delete`) and the **`Add Destination`** `<form>` (Display name, Rclone remote, optional Folder path).
+  5. **`rclone.conf`:** Raw config editor with **dirty-state dot** (`#tabConfigDirtyDot`), **Unsaved changes** badge & guard banner (`Keep Editing` / `Discard`), `[remote]` INI header validation, `.bak` backup, and atomic `0600` write.
+- **Safety, accessibility & contrast:** Zero `alert()`/`confirm()`/`prompt()` dialogs (every destructive action uses `armInlineConfirm()`), `try/finally` busy/disabled button guards, inline error states with Retry, dismissible 8s error toasts, WCAG AA contrast (`--text-dim: #90909a`), responsive `320px`–`1920px+` layout with `pointer: coarse` touch targets and `prefers-reduced-motion` support.
 - **Tracker data source:** Fetches stable working trackers from `https://newtrackon.com/api/stable` (cached 5 minutes; `?refresh=true` bypasses cache) and diffs loaded Aria2 trackers against it (`unknown` when unreachable).
-- **Safe `rclone.conf` editing:** Validates `[remote]` INI headers, creates `rclone.conf.bak`, and writes atomically with mode `0600`.
 - **Docker runtime:** Built on `node:22-alpine` (`USER node`, modular backend in `dashboard/lib/{state,ops,backup}.js`), overridden to `${PUID}:${PGID}` in Compose, with `CORS_ORIGIN=false` by default, optional timing-safe HTTP Basic Auth (`DASHBOARD_USER`/`DASHBOARD_PASS`, protecting HTTP and Socket.IO while exempting `/api/health`), and `GET /api/health` for healthchecks.
 - **Compose mounts:** Mounts `./aria2:/aria2-state:rw` (for `upload-queue.json`, `history.jsonl`, `backup.log`, `tracker.log`) and `./downloads:/data:rw` (for disk guard & stranded upload management).
 
@@ -454,11 +462,11 @@ Completed downloads are uploaded automatically to every enabled destination in `
 
 ### Manage via Nexly Live Dashboard
 
-1. Open `https://your.domain.com/live/`.
-2. Click **`Cloud`** in the header bar to open the slide-over drawer.
-3. Add or paste remotes in the **`rclone.conf`** tab (or via `docker exec -it rclone rclone config --config="/config/rclone/rclone.conf"`).
-4. Switch to **`Add`**, enter a name, select a remote, optionally set a subfolder path, and save.
-5. Under **`Destinations`**, toggle targets `ON`/`OFF`, click **`Test`** to verify access, or delete with inline confirmation.
+1. Open `http://localhost/live/` (local) or `https://example.com/live/` (VPS).
+2. Click **`Control Center`** in the header bar to open the unified slide-over drawer.
+3. Open the **`rclone.conf`** tab and paste your remote config (or configure via `docker exec -it rclone rclone config --config="/config/rclone/rclone.conf"`), then click **`Save Config`**.
+4. Switch to the **`Cloud`** tab, scroll to **`Add Destination`**, enter a Display name, pick your Rclone remote, optionally set a Folder path, and click **`Add Destination`**.
+5. Under **`Destinations`** (below **Cloud Quotas**), toggle targets `ON`/`OFF`, click **`Test`** to verify access, or delete with inline confirmation.
 
 ### Manage via Config File
 
@@ -489,7 +497,7 @@ Copy [`cloud-destinations.example.json`](cloud-destinations.example.json) or edi
 
 ### Configuring OAuth Remotes Locally
 
-For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rclone config` on your local machine, then copy the generated block from `~/.config/rclone/rclone.conf` (Linux/macOS) or `%APPDATA%\rclone\rclone.conf` (Windows) into the **`rclone.conf`** tab of the Nexly Live Cloud drawer.
+For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rclone config` on your local machine, then copy the generated block from `~/.config/rclone/rclone.conf` (Linux/macOS) or `%APPDATA%\rclone\rclone.conf` (Windows) into **`Control Center → rclone.conf`** in Nexly Live.
 
 - **Google Drive:** `n` → `gdrive` → `drive` → scope `1` → auto config `y`
 - **OneDrive:** `n` → `onedrive` → `onedrive` → region `1` → auto config `y` → drive type `1`
@@ -677,7 +685,7 @@ If you manually added `127.0.0.1 rclone.localhost` to `/etc/hosts`, remove that 
 - **FileBrowser Quantum fails to start or rejects login:** Re-run `./setup.sh` to seed `filebrowser-data/config.yaml` (with `minLength: 10` and your `.env` admin credentials) and set `750`/`600` permissions. Check `docker logs filebrowser` and `curl http://localhost:80/download/health` inside the container.
 - **Compose builds locally on production:** A local `docker-compose.override.yml` is present — pass `-f docker-compose.yml` (or remove the override file).
 - **`rclone` Web GUI missing, broken, or shows "URL is not configured":** Ensure the `rclone.<domain>` DNS record and Cloudflare Access app exist, `certs/aria2.pem` covers `*.<domain>`, and Nginx routes `rclone.<domain>` `/` → `302 /login?url=...`, `/login` → `rclone:5580`, and `/rclone-api/` → `rclone:5572`.
-- **Local files remain after download finishes:** Inspect `aria2/upload.log` and the **Queue** tab in Nexly Live (`/live/`, backed by `aria2/upload-queue.json`) — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails. Use **Retry** or **Delete** in the Queue tab after resolving the issue.
+- **Local files remain after download finishes:** Inspect `aria2/upload.log` and **`Control Center → Queue`** in Nexly Live (`/live/`, backed by `aria2/upload-queue.json`) — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails. Use **Retry** or inline-confirmed **Delete** in the Queue tab after resolving the issue.
 
 > For the full canonical troubleshooting log (including Windows/Docker Desktop notes and future issues), see **[DEPLOYMENT.md — Common Problems & Instant Fixes](DEPLOYMENT.md#part-e-troubleshooting)**.
 
@@ -757,7 +765,7 @@ Aria-Ariang-Server/
 │   │   └── server.test.js          # Backend unit tests (node --test)
 │   ├── README.md                   # Docker Hub overview for baba2580/nexly-dashboard
 │   └── public/
-│       └── index.html              # Single-file Precision Obsidian UI & Ops Suite
+│       └── index.html              # Single-file Unified Control-Plane Shell UI (Precision Obsidian)
 ├── docs/                           # Design specs & implementation plans
 ├── downloads/                      # Git-ignored download volume
 ├── filebrowser-data/               # Git-ignored FileBrowser Quantum config & SQLite DB

@@ -343,7 +343,7 @@ rclone listremotes
 # gdrive:
 
 # 2. Either paste the block from ~/.config/rclone/rclone.conf into:
-#    Nexly Live (/live/) → Cloud drawer → rclone.conf tab
+#    Nexly Live (/live/) → Control Center → rclone.conf tab → Save Config
 #    OR copy directly via scp (example IP: 203.0.113.10):
 scp ~/.config/rclone/rclone.conf ubuntu@203.0.113.10:~/Aria-Ariang-Server/rclone/
 ssh ubuntu@203.0.113.10 "chmod 600 ~/Aria-Ariang-Server/rclone/rclone.conf && cd ~/Aria-Ariang-Server && docker compose -f docker-compose.yml restart rclone dashboard"
@@ -354,7 +354,7 @@ docker exec rclone rclone listremotes --config="/config/rclone/rclone.conf"
 # gdrive:
 ```
 
-Then add and enable destinations in the **Nexly Live Cloud drawer** (or edit `cloud-destinations.json` directly). Example `cloud-destinations.json`:
+Then add and enable destinations in **Nexly Live → Control Center → Cloud → Add Destination** (or edit `cloud-destinations.json` directly). Example `cloud-destinations.json`:
 ```json
 {
   "destinations": [

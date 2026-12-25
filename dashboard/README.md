@@ -8,14 +8,13 @@ Part of the [Aria-AriaNg Server](https://github.com/Akai-Abd/Aria-Ariang-Server)
 
 ## Features
 
-- **Real-Time Traffic Chart**: Dual-series SVG throughput chart with `Area` / `Bars` toggle, `60s` / `120s` history window, Peak/Avg readout, auto-scaled Y-axis, and hover tooltip.
-- **Vitals Strip**: Live network Down/Up speeds, Host OS & hostname, CPU load %, memory usage, and disk free/total with loading skeletons until the first Socket.IO payload arrives.
-- **Active Operations**: Grouped Aria2 downloads and Rclone uploads with progress bars (including indeterminate state when `progress === -1`).
-- **Upload Log Stream**: Live Socket.IO tail with `All` / `Info` / `Warn` / `Error` filter chips, Pause auto-scroll, Copy visible logs, and inline-confirmed Clear.
-- **Tracker Health Engine**: Loaded vs. stable tracker counts, **Enhance All** (`POST ./api/enhance-all`), and **Cleanup Dead** (`POST ./api/tracker-cleanup`).
-- **Tabbed Cloud Slide-Over Drawer**: Manage **Destinations** (toggle ON/OFF, Test, inline Delete), **Add** targets, and edit **`rclone.conf`** live.
-- **4 Obsidian Accent Themes**: Persisted in `localStorage` under `nexly-theme` (Sky/Amber default, Violet/Rose, Emerald/Cyan, Indigo/Sky).
-- **Non-Blocking UX & Safety**: Toast notifications and inline confirmations (no `alert()`/`confirm()`), multi-resolution responsive layout (`320px`–`1920px+`, touch chart inspect, safe-area insets, drawer scroll lock), `prefers-reduced-motion` support, and HTML escaping on dynamic content.
+- **2-Zone Unified Control-Plane Header**: External service pills (`Aria2`, `Rclone`, `FileBrowser`, `Portainer` with `↗`), single **`Control Center`** trigger (live queue count & quota warning badges), **`Theme`** menu popover (4 Obsidian presets persisted in `localStorage` under `nexly-theme`), and live connection badge (`Live · 2s` / `Reconnecting…` / `Offline`).
+- **Real-Time Traffic Chart**: Dual-series SVG throughput chart with separate `↓ Peak` and `↑ Peak` (plus `Avg`), auto-formatted `KB/s`/`MB/s` Y-axis, clickable `Down`/`Up` legend toggles, `Area`/`Bars` mode, `60s`/`120s` history window, and hover/touch tooltip.
+- **Vitals Strip & Banners**: Auto-scaled Network Load (`RX / TX`), Host card with real service health summary (`All 4 services up` / `N offline`), CPU & Memory `progressbar` meters, clickable Disk card (`Queue →` shortcut), stale-connection dimming banner (`Last update`), and **Disk Space Guard** auto-pause banner (`Resume Anyway`).
+- **Active Operations & Consolidated `Trackers & Maintenance` Footer**: Grouped Aria2 downloads & Rclone uploads with inline **`+ Add URL`**, per-task **Pause/Remove** (`gid`), indeterminate progress (`progress === -1`), loaded-vs-NewTrackon counts, live Backup & Trackers status pills with relative timestamps, and `Enhance All`, `Cleanup Dead`, `Refresh Trackers`, and `Run Backup` controls.
+- **Searchable Upload Log Stream**: Live Socket.IO tail with 5 filter chips (`All`, `Info`, `Sync`, `Warn`, `Error`), text search input, incremental appends, `Pause` auto-scroll, `Copy` visible logs, and inline-confirmed `Clear`.
+- **Unified Control Center Slide-Over Drawer (`#controlDrawer`)**: Single accessible dialog (`role="dialog"`, focus trap, background `inert`, focus restore, arrow-key `tablist`) with **5 tabs**: **`Tasks`**, **`Queue`**, **`History`**, **`Cloud`** (Quotas above Destinations + `Add Destination` form), and **`rclone.conf`** (dirty-state dot & unsaved-changes guard).
+- **Non-Blocking UX & Safety**: Zero `alert()`/`confirm()`/`prompt()` dialogs (`armInlineConfirm()`), `try/finally` button busy states, dismissible 8s error toasts, WCAG AA contrast (`--text-dim: #90909a`), responsive layout (`320px`–`1920px+`, `pointer: coarse` touch targets), `prefers-reduced-motion`, and HTML escaping.
 
 ---
 
@@ -115,10 +114,24 @@ npm --prefix dashboard test
 | `RCLONE_PASS` | *(required)* | Rclone RC authentication password |
 | `FILEBROWSER_URL` | `http://filebrowser:80/download/` | FileBrowser healthcheck endpoint |
 | `PORTAINER_URL` | `http://portainer:9000` | Portainer healthcheck endpoint |
+| `DASHBOARD_USER` | `""` | Optional HTTP Basic Auth username (protects HTTP & Socket.IO; `/api/health` exempt) |
+| `DASHBOARD_PASS` | `""` | Optional HTTP Basic Auth password |
 | `CORS_ORIGIN` | `false` | Optional allowed CORS origin (disabled by default) |
 | `LOG_FILE` | `/logs/upload.log` | Path to Aria2 upload log file (falls back to `./aria2/upload.log`) |
 | `CLOUD_DEST_FILE` | `/config/cloud-destinations.json` | Path to cloud destinations JSON |
+| `RCLONE_CONF_FILE` | `/config/rclone/rclone.conf` | Path to Rclone config file |
 | `DISK_PATH` | `/data` | Path used for disk usage metrics (falls back to `/logs`) |
+| `RCLONE_DOWNLOADS_ROOT` | `/downloads` | Root downloads directory seen by Rclone |
+| `ARIA2_STATE_DIR` | `/aria2-state` | State directory for queue, history, backup & tracker logs |
+| `UPLOAD_QUEUE_FILE` | `<ARIA2_STATE_DIR>/upload-queue.json` | Failed upload queue JSON path |
+| `HISTORY_FILE` | `<ARIA2_STATE_DIR>/history.jsonl` | Transfer history JSONL ledger path |
+| `BACKUP_LOG_FILE` | `<ARIA2_STATE_DIR>/backup.log` | Nightly backup log path |
+| `TRACKER_LOG_FILE` | `<ARIA2_STATE_DIR>/tracker.log` | Daily tracker refresh log path |
+| `DISK_GUARD_MIN_FREE_GB` | `2` | Free disk threshold (GB) that auto-pauses Aria2 |
+| `DISK_GUARD_AUTO_RESUME` | `true` | Auto-resume Aria2 after `+0.5 GB` hysteresis recovery |
+| `BACKUP_DEST` | `""` | Explicit backup destination (defaults to first enabled remote + `:Aria2Backups`) |
+| `BACKUP_KEEP_DAYS` | `14` | Snapshot retention window in days |
+| `NEWTRACKON_URL` | `https://newtrackon.com/api/stable` | Stable BitTorrent tracker API endpoint |
 
 ---
 
