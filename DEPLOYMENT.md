@@ -83,7 +83,7 @@ Use **`http://`** (no certificate warning!):
 | **AriaNg** (Downloader) | `http://localhost/` | Paste `RPC_SECRET` inside Settings (see Step 6) |
 | **Nexly Live Dashboard** | `http://localhost/live/` | No login locally |
 | **FileBrowser Quantum** | `http://localhost/download/` | `FB_USER` / `FB_PASS` from `.env` |
-| **Portainer** (Docker UI) | `http://localhost/portainer/` | Create your admin account on first visit *(note spelling: `/portainer/`)* |
+| **Portainer** (Docker UI) | `http://localhost/portainer/` | Create admin account + one-time [`setup_token`](#portainer-setup-token) on first visit *(note spelling: `/portainer/`)* |
 | **Rclone Web GUI** | `http://rclone.localhost/` | `RCLONE_USER` / `RCLONE_PASS` from `.env` |
 
 *(`http://localhost/rclone/` automatically redirects to `http://rclone.localhost/login?url=http%3A%2F%2Frclone.localhost%2Frclone-api`. If `rclone.localhost` does not resolve on your computer, add `127.0.0.1 rclone.localhost` to `/etc/hosts` — or `C:\Windows\System32\drivers\etc\hosts` on Windows.)*
@@ -192,7 +192,7 @@ docker compose -f docker-compose.yml ps
 | **Aria2 RPC** | `https://yourdomain.com/jsonrpc` | Access Bypass + `RPC_SECRET` |
 | **Nexly Live Dashboard** | `https://yourdomain.com/live/` | Cloudflare Access |
 | **FileBrowser Quantum** | `https://yourdomain.com/download/` | Cloudflare Access + `FB_USER` / `FB_PASS` |
-| **Portainer** | `https://yourdomain.com/portainer/` | Cloudflare Access + initial admin setup |
+| **Portainer** | `https://yourdomain.com/portainer/` | Cloudflare Access + initial admin setup ([`setup_token`](#portainer-setup-token)) |
 | **Rclone Web GUI** | `https://rclone.yourdomain.com/` (`/rclone/` redirects here) | Cloudflare Access + `RCLONE_USER` / `RCLONE_PASS` |
 
 ---
@@ -254,19 +254,62 @@ Then add and enable destinations in the **Nexly Live Cloud drawer** (or edit `cl
 <a id="part-e-troubleshooting"></a>
 ## Part E: Common Problems & Instant Fixes
 
+> [!TIP]
+> This section is the canonical troubleshooting log for **Aria-AriaNg Server** — add newly discovered setup or runtime issues here so all fixes stay in one place.
+
 | Problem | Cause | Fix |
 | :--- | :--- | :--- |
+| **Portainer asks for a "setup token" on first login** | Fresh Portainer CE `lts` (`2.39.4+` / `2.43+`) requires a one-time `setup_token=` printed to container logs on startup | See **[Finding the Portainer Setup Token](#portainer-setup-token)** below (Docker Desktop UI, terminal, Podman, Kubernetes, and optional bypass flags). |
+| **Portainer shows no health status or `docker exec portainer sh` fails** | `portainer/portainer-ce:lts` is a distroless image with no `/bin/sh` | Expected. Verify it's running via `docker ps` / `docker logs portainer` or HTTP `http://localhost/portainer/` instead of `docker exec`. |
 | **Pages won't open on `localhost` (`/`, `/live/`, `/download/`, `/portainer/`, `/rclone/`)** | Old `aria2-nginx.conf` (Cloudflare mTLS + `nexly.dpdns.org` redirect) is active, or browser cached a `301` redirect | Run `./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy`, clear browser site data for `localhost` (or try incognito), and run `bash check.sh`. Check spelling: `/portainer/` (not `/potainer/`). |
+| **AriaNg shows "Disconnected"** | RPC address, protocol, port, path, or secret doesn't match your mode | Open **AriaNg Settings → RPC**. Use `HTTP`/`ws`, port `80` (local) or `HTTPS`/`wss`, port `443` (VPS), path `jsonrpc`, and `RPC_SECRET` from `.env`. |
 | **Secret mismatch / login fails after running `cp .env.example .env`** | Copying `.env.example` after `./setup.sh` overwrote generated secrets | Never overwrite `.env` after `./setup.sh`. Match `rpc-secret=` in `aria2/aria2.conf` with `.env` (or remove `.env` + `aria2/aria2.conf` + `filebrowser-data/config.yaml` on a fresh install and re-run `./setup.sh --local`). |
 | **`nginx-proxy` keeps restarting** | Missing `authenticated_origin_pull_ca.pem` or bad cert path | Check `docker compose -f docker-compose.yml logs nginx-proxy`. Run `./setup.sh --local` (local), download the CA cert (Part B Step 5), or run `./setup.sh --direct --domain yourdomain.com`. |
 | **HTTP 400 ("No required SSL certificate was sent")** | Direct-to-origin request while Cloudflare mTLS is ON | On local machines, switch with `./setup.sh --local`. On VPS, visit via your Cloudflare-proxied domain and ensure **Authenticated Origin Pulls** is ON in Cloudflare SSL/TLS → Origin Server. |
 | **Cloudflare 522 / 526** | Firewall blocked or wrong SSL mode | Open ports `80`/`443` (plus Oracle VCN Security List), check DNS A records, set SSL mode to **Full (strict)**, and verify `certs/aria2.pem` + `certs/aria2.key` match your domain. |
 | **Aria2 `errorCode=16: Permission denied`** | `downloads/` owned by root instead of `${PUID}:${PGID}` | Re-run `./setup.sh` inside the project folder to repair ownership and permissions. |
+| **Aria2 auto-paused unexpectedly** | **Disk Space Guard** triggered when free space dropped below `DISK_GUARD_MIN_FREE_GB` | Check the Disk Space Guard banner in `/live/` (`GET /api/disk-guard`), free disk space, or adjust `DISK_GUARD_MIN_FREE_GB` in `.env`. |
 | **FileBrowser won't start or rejects login** | Missing or unreadable `filebrowser-data/config.yaml` | Run `docker compose -f docker-compose.yml stop filebrowser && ./setup.sh && docker compose -f docker-compose.yml up -d filebrowser`. |
-| **Rclone Web GUI missing under `/rclone/`** | `rclone/rclone:1.76.1` (`rclone gui`) requires root `/` path | Access via `http://rclone.localhost/` (local) or `https://rclone.yourdomain.com/` (VPS). `/rclone/` redirects there automatically. |
+| **Rclone Web GUI missing under `/rclone/` or `rclone.localhost` won't resolve** | `rclone/rclone:1.76.1` (`rclone gui`) requires root `/` path | Access via `http://rclone.localhost/` (local) or `https://rclone.yourdomain.com/` (VPS). `/rclone/` redirects there automatically. On local machines, add `127.0.0.1 rclone.localhost` to `/etc/hosts` (`C:\Windows\System32\drivers\etc\hosts` on Windows). |
+| **Local files remain after download finishes** | Safe cleanup keeps files when no cloud destination is enabled or any upload fails | Check `aria2/upload.log`, `docker logs rclone`, and the **Queue** tab in `/live/` (`aria2/upload-queue.json`), then click **Retry** or **Delete**. |
+| **`/live/` still shows old UI after `docker compose pull`** | Multi-arch image build in GitHub Actions hasn't finished yet, or browser cache | Wait for the release workflow to finish, hard-refresh the browser (`Ctrl+Shift+R`), and re-run `docker compose -f docker-compose.yml pull && docker compose -f docker-compose.yml up -d`. |
 | **Port 80/443 already in use (local)** | Another app (Apache/Nginx/IIS/Caddy) holds the ports | Stop the other web server and re-run `docker compose -f docker-compose.yml up -d`. |
 | **Docker tries to build instead of pulling** | A local `docker-compose.override.yml` exists | Always pass `-f docker-compose.yml` to `docker compose` commands. |
 | **BitTorrent downloads stay at 0 peers** | Inbound BT/DHT port `6888` is commented out | Uncomment ports `6888:6888/tcp` and `6888:6888/udp` in [docker-compose.yml](docker-compose.yml) and open TCP/UDP `6888` in your firewall/VCN. |
+| **Windows: `.sh` scripts or `grep` commands fail** | Commands run in PowerShell/CMD instead of WSL2 | Run `./setup.sh` and `check.sh` inside **Ubuntu (WSL2)**. In PowerShell, replace `grep <text>` with `Select-String <text>`. |
+
+<a id="portainer-setup-token"></a>
+### Finding the Portainer Setup Token
+
+Starting with Portainer CE `lts` (`2.39.4+` / `2.43+`), fresh instances require a one-time **setup token** during initial admin creation (official guide: [Portainer Setup Token FAQ](https://docs.portainer.io/faqs/installing/setup-token)). The token is printed in the container logs and **regenerates on every container restart**, so always copy the latest one. Once setup finishes, it is saved in the `portainer_data` volume and won't be asked again unless that volume is deleted.
+
+- **Docker Desktop (UI — easiest):**
+  1. Open **Docker Desktop → Containers**.
+  2. Click the `portainer` container (image `portainer/portainer-ce:lts`).
+  3. Open the **Logs** tab and press `Ctrl+F` / `Cmd+F` to search for `setup_token`.
+  4. Copy the value after `setup_token=` and paste it into the Portainer setup screen.
+- **Terminal (find container name if unsure):**
+  ```bash
+  # Docker
+  docker ps --format "{{.Names}}\t{{.Image}}" | grep -i portainer
+  docker logs <container> 2>&1 | grep setup_token
+
+  # Windows PowerShell
+  docker logs portainer 2>&1 | Select-String setup_token
+
+  # Podman
+  podman ps --format "{{.Names}}\t{{.Image}}" | grep -i portainer
+  podman logs <container> 2>&1 | grep setup_token
+
+  # Kubernetes
+  kubectl get pods -A | grep -i portainer
+  kubectl logs <pod_name> -n <namespace> | grep setup_token
+  ```
+- **No token showing?** Restart the `portainer` container (`docker restart portainer` or click **Restart** in Docker Desktop) and check the logs again.
+- **Optional startup overrides** (only if you want to skip or customize the token in `docker-compose.yml` under `portainer.command` / `environment`):
+  - Disable token check: `--no-setup-token` or env `PORTAINER_NO_SETUP_TOKEN=1`
+  - Set your own token: `--setup-token <value>`
+  - Pre-set admin password (skips token): `--admin-password <password>` or `--admin-password-file <path>`
 
 ---
 

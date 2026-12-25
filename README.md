@@ -231,7 +231,7 @@ Open in your browser (no certificate warning, no Cloudflare needed):
 | **AriaNg** (Downloader) | `http://localhost/` | Paste `RPC_SECRET` in Settings → RPC (`HTTP`, port `80`, path `jsonrpc`) |
 | **Nexly Live Dashboard** | `http://localhost/live/` | No login locally (optional `DASHBOARD_USER`/`DASHBOARD_PASS`) |
 | **FileBrowser Quantum** | `http://localhost/download/` | `FB_USER` / `FB_PASS` from `.env` |
-| **Portainer** (Docker UI) | `http://localhost/portainer/` | Create admin account on first visit |
+| **Portainer** (Docker UI) | `http://localhost/portainer/` | Create admin account + one-time [`setup_token`](DEPLOYMENT.md#portainer-setup-token) on first visit |
 | **Rclone Web GUI** | `http://rclone.localhost/` (`/rclone/` redirects here) | `RCLONE_USER` / `RCLONE_PASS` from `.env` |
 
 > [!WARNING]
@@ -625,6 +625,8 @@ If you manually added `127.0.0.1 rclone.localhost` to `/etc/hosts`, remove that 
 <details>
 <summary><b>Common Issues & Fixes</b></summary>
 
+- **Portainer asks for a "setup token" on first login:** Portainer CE `lts` (`2.39.4+` / `2.43+`) prints a one-time `setup_token=` to container logs on startup (regenerated on restart). In **Docker Desktop**, go to **Containers → `portainer` → Logs** and search `setup_token`; in a terminal run `docker logs portainer 2>&1 | grep setup_token` (PowerShell: `Select-String setup_token`). See **[Deployment Guide — Finding the Portainer Setup Token](DEPLOYMENT.md#portainer-setup-token)** for Podman/Kubernetes steps and optional bypass flags (`--no-setup-token`, `PORTAINER_NO_SETUP_TOKEN=1`).
+- **Portainer shows no health status / `docker exec portainer sh` fails:** Expected — `portainer/portainer-ce:lts` is distroless (no `/bin/sh`). Use `docker logs portainer` or visit `/portainer/`.
 - **Pages don't open on `localhost` (`/`, `/live/`, `/download/`, `/portainer/`, `/rclone/`):** Run `./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy`, then run `bash check.sh`. Use `/portainer/` (note the `r`). If your browser previously cached a `301` redirect to `https://localhost`, clear site data for `localhost` or test in an incognito window. For Rclone GUI, open `http://rclone.localhost/` (add `127.0.0.1 rclone.localhost` to `/etc/hosts` if it doesn't resolve).
 - **AriaNg shows "Disconnected":** Open AriaNg **Settings → RPC**, set Protocol to `HTTP`/`ws` (port `80`) on local installs or `wss`/`HTTPS` (port `443`) on VPS installs, path `jsonrpc`, and enter `RPC_SECRET` from `.env`.
 - **Secrets mismatch after setup:** Do **not** run `cp .env.example .env` after `./setup.sh`. If `setup.sh` or `check.sh` warns that `RPC_SECRET` doesn't match `aria2/aria2.conf`, sync `rpc-secret=` in `aria2/aria2.conf` with `.env` and restart `aria2-pro`.
@@ -635,6 +637,8 @@ If you manually added `127.0.0.1 rclone.localhost` to `/etc/hosts`, remove that 
 - **Compose builds locally on production:** A local `docker-compose.override.yml` is present — pass `-f docker-compose.yml` (or remove the override file).
 - **`rclone` Web GUI missing, broken, or shows "URL is not configured":** Ensure the `rclone.<domain>` DNS record and Cloudflare Access app exist, `certs/aria2.pem` covers `*.<domain>`, and Nginx routes `rclone.<domain>` `/` → `302 /login?url=...`, `/login` → `rclone:5580`, and `/rclone-api/` → `rclone:5572`.
 - **Local files remain after download finishes:** Inspect `aria2/upload.log` and the **Queue** tab in Nexly Live (`/live/`, backed by `aria2/upload-queue.json`) — safe cleanup intentionally keeps files if no destination is enabled or if *any* destination fails. Use **Retry** or **Delete** in the Queue tab after resolving the issue.
+
+> For the full canonical troubleshooting log (including Windows/Docker Desktop notes and future issues), see **[DEPLOYMENT.md — Common Problems & Instant Fixes](DEPLOYMENT.md#part-e-troubleshooting)**.
 
 </details>
 

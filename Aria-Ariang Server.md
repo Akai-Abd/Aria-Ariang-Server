@@ -860,6 +860,8 @@ docker compose up -d --no-deps --force-recreate dashboard
 
 | Symptom | Check |
 |:---|:---|
+| Portainer asks for a "setup token" | Check `docker logs portainer 2>&1 \| grep setup_token` (Docker Desktop: **Containers → `portainer` → Logs**). Regenerates on restart; see [DEPLOYMENT.md#portainer-setup-token](DEPLOYMENT.md#portainer-setup-token). |
+| Portainer has no healthcheck / `docker exec sh` fails | Expected — `portainer:lts` is distroless (no `/bin/sh`). |
 | Direct IP returns `400 No required SSL certificate` | Expected — Cloudflare AOP mTLS is active. Access via `https://nexly.dpdns.org/` (or run `./setup.sh --local` for local HTTP). |
 | Pages don't open on `localhost` | Run `./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy`, clear cached `301` redirects, and verify with `bash check.sh`. Note `/portainer/` spelling. |
 | Nginx fails reload after pulling `6cf9bae` | Confirm `certs/authenticated_origin_pull_ca.pem` exists locally on VPS (chmod `644`). |
