@@ -2450,9 +2450,11 @@
                     <div class="ops-group-hdr" style="margin-bottom:0;">
                         <span class="maint-footer-title">Trackers &amp; Maintenance</span>
                     </div>
-                    <div class="status-pills">
+                    <div class="status-pills" aria-label="Tracker counts">
                         <span class="tracker-pill mono tnums" id="tracker-active">0 Loaded</span>
                         <span class="tracker-pill mono tnums txt-ok" id="tracker-dead">— Stable API</span>
+                    </div>
+                    <div class="status-pills" aria-label="Maintenance status">
                         <span class="maint-pill" id="maintBackupPill">
                             <span class="dot" aria-hidden="true"></span>
                             <span id="maintBackupText">Backup: checking…</span>
@@ -4048,7 +4050,10 @@
         function openControlDrawer(tab = 'tasks', options = {}) {
             closeThemePanel(false);
             if (!isDrawerOpen()) {
-                lastFocusedTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : controlCenterBtn;
+                const activeEl = document.activeElement;
+                lastFocusedTrigger = (activeEl instanceof HTMLElement && activeEl !== document.body && activeEl !== document.documentElement)
+                    ? activeEl
+                    : controlCenterBtn;
             }
             controlDrawer?.classList.add('open');
             controlDrawer?.setAttribute('aria-hidden', 'false');
