@@ -70,7 +70,7 @@ The stack is designed for **zero-touch operation** and **low-RAM VPS stability**
 | Total containers | **6** (`certbot` removed; Origin CA valid through 2040) |
 | Custom images | `baba2580/aria2-pro:latest`, `baba2580/nexly-dashboard:latest` (multi-arch `amd64` + `arm64`) |
 | Rclone version | `rclone/rclone:1.76.1` (`rclone gui` on `:5580`, RC API on `:5572`, non-root `${PUID}:${PGID}`, upload cutoff `1000T`) |
-| FileBrowser image | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` (FileBrowser Quantum, YAML + SQLite) |
+| FileBrowser image | `ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable-slim` (FileBrowser Quantum, YAML + SQLite) |
 | Dashboard runtime | `node:22-alpine` (non-root `USER node`, modular `dashboard/lib/{state,ops,backup}.js`) |
 | Upload destinations | Multi-cloud via `cloud-destinations.json` (managed in `/live/` Cloud drawer with live quota bars) |
 | Auth model | Cloudflare Access (edge) + AOP mTLS (origin) + `RPC_SECRET` on `/jsonrpc` + optional `DASHBOARD_USER`/`DASHBOARD_PASS` Basic Auth |
@@ -227,7 +227,7 @@ Docker Bridge Network: aria2-net
 | 1 | `aria2-pro` | `aria2-pro` | `baba2580/aria2-pro:latest` | `512m` | `aria2.getVersion` RPC (30s) |
 | 2 | `nginx-proxy` | `nginx-proxy` | `nginx:alpine` | `128m` | `nginx -t` (60s) |
 | 3 | `rclone` | `rclone` | `rclone/rclone:1.76.1` | `640m` | `rclone rc core/version` (30s, `start_period: 15s`) |
-| 4 | `filebrowser` | `filebrowser` | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` | `128m` | `curl -fsS http://localhost:80/download/health` (30s, `start_period: 15s`) |
+| 4 | `filebrowser` | `filebrowser` | `ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable-slim` | `128m` | `curl -fsS http://localhost:80/download/health` (30s, `start_period: 15s`) |
 | 5 | `portainer` | `portainer` | `portainer/portainer-ce:lts` | `192m` | None (distroless image has no `/bin/sh`) |
 | 6 | `dashboard` | `nexly-dashboard` | `baba2580/nexly-dashboard:latest` | `256m` | `wget http://localhost:3000/api/health` (30s) |
 
@@ -352,7 +352,7 @@ RUN mkdir -p /etc/services.d/crond && \
 
 | Property | Value |
 |:---|:---|
-| **Image** | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` |
+| **Image** | `ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable-slim` |
 | **Container** | `filebrowser` |
 | **User** | `${PUID:-1000}:${PGID:-1000}` |
 | **Config Env** | `FILEBROWSER_CONFIG=/home/filebrowser/data/config.yaml` |
@@ -747,7 +747,7 @@ Internal-only ports on `aria2-net`: `aria2-pro:6800`, `rclone:5572` (RC API), `r
 | `nexly-dashboard` | `256m` | Idle-skipped 2s polling, native `statfs` + Disk Guard, 10 min quota cache, 200-line client log cap |
 | `portainer` | `192m` | Distroless LTS |
 | `nginx-proxy` | `128m` | Gzip, 30d immutable AriaNg static cache, unbuffered `/download/` |
-| `filebrowser` | `128m` | FileBrowser Quantum (`stable-slim`, YAML + SQLite) |
+| `filebrowser` | `128m` | FileBrowser Quantum (`2.1.1-stable-slim`, YAML + SQLite) |
 
 ---
 

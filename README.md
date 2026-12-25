@@ -155,7 +155,7 @@ All 6 services run on the isolated `aria2-net` Docker bridge network. Only ports
 | **aria2-pro** | [`baba2580/aria2-pro:latest`](https://hub.docker.com/r/baba2580/aria2-pro) | `512m` | High-speed download engine + `crond` (trackers & backups) |
 | **nginx-proxy** | `nginx:alpine` | `128m` | Reverse proxy, TLS termination, mTLS, AriaNg static hosting |
 | **rclone** | `rclone/rclone:1.76.1` | `640m` | Multi-cloud sync engine & embedded `rclone gui` v1.2.3 (`PUID:PGID`, `HOME=/tmp`) |
-| **filebrowser** | `ghcr.io/gtsteffaniak/filebrowser:stable-slim` | `128m` | FileBrowser Quantum web file manager & downloader (`PUID:PGID`, baseurl `/download`) |
+| **filebrowser** | `ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable-slim` | `128m` | FileBrowser Quantum web file manager & downloader (`PUID:PGID`, baseurl `/download`) |
 | **portainer** | `portainer/portainer-ce:lts` | `192m` | Container & log management UI (distroless) |
 | **dashboard** | [`baba2580/nexly-dashboard:latest`](https://hub.docker.com/r/baba2580/nexly-dashboard) | `256m` | Nexly Live WebSocket dashboard, Ops Suite & cloud manager (`PUID:PGID`) |
 

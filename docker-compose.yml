@@ -112,7 +112,7 @@ services:
       start_period: 15s
 
   filebrowser:
-    image: ghcr.io/gtsteffaniak/filebrowser:stable-slim
+    image: ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable-slim
     container_name: filebrowser
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
