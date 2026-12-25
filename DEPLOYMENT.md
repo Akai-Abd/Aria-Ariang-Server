@@ -12,6 +12,7 @@
 - [Part D: Connect Cloud Storage (Optional — Rclone)](#part-d-rclone)
 - [Part E: Common Problems & Instant Fixes](#part-e-troubleshooting)
 - [Everyday Commands](#everyday-commands)
+- [Uninstall Completely](#uninstall)
 - [What's Running After Deployment](#running-services)
 
 > [!IMPORTANT]
@@ -291,6 +292,40 @@ docker compose -f docker-compose.yml pull && docker compose -f docker-compose.ym
 # Stop everything
 docker compose -f docker-compose.yml down
 ```
+
+---
+
+<a id="uninstall"></a>
+## Uninstall Completely
+
+Everything installed by [setup.sh](setup.sh) and Docker Compose lives inside Docker and the `Aria-Ariang-Server/` directory. No systemd services, cron jobs, or system packages are added, and `/etc/hosts` is not modified.
+
+> [!CAUTION]
+> The commands below permanently delete `downloads/`, `rclone/rclone.conf`, `.env`, `filebrowser-data/`, `certs/`, and the `portainer_data` volume. Back up anything you want to keep before proceeding.
+
+1. **Remove containers, network, `portainer_data` volume, and pulled images** (run inside `Aria-Ariang-Server/`):
+   ```bash
+   docker compose -f docker-compose.yml down -v --rmi all --remove-orphans
+   ```
+   *(Omit `--rmi all` if you want to keep cached Docker images. Images shared by another stack will not be deleted.)*
+
+2. **Delete the cloned directory and all local data/secrets:**
+   ```bash
+   cd ..
+   rm -rf Aria-Ariang-Server
+   ```
+   *(If you hit a permission error on `aria2/`, `rclone/`, `filebrowser-data/`, or `downloads/`, run `sudo rm -rf Aria-Ariang-Server`.)*
+
+3. **Optional manual cleanup (only if you configured these yourself):**
+   - Remove `127.0.0.1 rclone.localhost` from `/etc/hosts` if you added it.
+   - Clear browser site data/cookies for `http://localhost` and `http://rclone.localhost`.
+
+4. **Verify nothing remains:**
+   ```bash
+   docker ps -a | grep -E 'aria2-pro|nginx-proxy|rclone|filebrowser|portainer|nexly-dashboard' || echo "No containers left"
+   docker volume ls | grep portainer_data || echo "No volume left"
+   docker network ls | grep aria2-net || echo "No network left"
+   ```
 
 ---
 

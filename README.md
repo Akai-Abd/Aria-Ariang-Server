@@ -48,6 +48,7 @@
 - [Configuration Reference](#configuration-reference)
 - [Automated Features](#automated-features)
 - [Maintenance & Commands](#maintenance--commands)
+- [Uninstall Completely](#uninstall-completely)
 - [Troubleshooting](#troubleshooting)
 - [Local Development](#local-development)
 - [Security Architecture](#security-architecture)
@@ -588,6 +589,33 @@ docker exec aria2-pro /config/script/restore.sh --list
 docker exec aria2-pro /config/script/restore.sh 20261222 --dry-run
 ```
 </details>
+
+---
+
+<a id="uninstall-completely"></a>
+## Uninstall Completely
+
+Everything created by `./setup.sh` and Docker Compose is self-contained inside Docker and the `Aria-Ariang-Server/` folder (no systemd services, cron jobs, or `/etc/hosts` edits are made).
+
+> [!CAUTION]
+> This permanently deletes `downloads/`, `rclone/rclone.conf`, `.env`, `filebrowser-data/`, `certs/`, and the `portainer_data` volume. Back up anything you need first.
+
+```bash
+# 1. Inside Aria-Ariang-Server/: remove containers, aria2-net, portainer_data, and pulled images
+#    (omit --rmi all to keep cached images)
+docker compose -f docker-compose.yml down -v --rmi all --remove-orphans
+
+# 2. Delete the repository and all local data/secrets (use sudo if permissions deny)
+cd ..
+rm -rf Aria-Ariang-Server
+
+# 3. Verify nothing remains
+docker ps -a | grep -E 'aria2-pro|nginx-proxy|rclone|filebrowser|portainer|nexly-dashboard' || echo "No containers left"
+docker volume ls | grep portainer_data || echo "No volume left"
+docker network ls | grep aria2-net || echo "No network left"
+```
+
+If you manually added `127.0.0.1 rclone.localhost` to `/etc/hosts`, remove that line, and optionally clear browser site data for `localhost` and `rclone.localhost`. See **[Deployment Guide — Uninstall Completely](DEPLOYMENT.md#uninstall)** for details.
 
 ---
 
