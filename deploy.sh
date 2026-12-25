@@ -52,21 +52,20 @@ fi
 # --- 5. Pre-flight Setup & Launch ---
 echo "⚙️ [5/5] Running pre-flight setup & launching containers..."
 chmod +x setup.sh check.sh
-./setup.sh
-
-if [ -n "${DOMAIN:-}" ] && [ "$DOMAIN" != "nexly.dpdns.org" ]; then
-    echo "  → Configuring domain '${DOMAIN}' in .env and aria2-nginx.conf..."
-    awk -v val="DOMAIN=${DOMAIN}" '
-        /^DOMAIN=/ { print val; done=1; next }
-        { print }
-        END { if (!done) print val }
-    ' .env > .env.tmp && mv .env.tmp .env && chmod 600 .env
-    awk -v d="$DOMAIN" '{ gsub(/nexly\.dpdns\.org/, d); print }' aria2-nginx.conf > aria2-nginx.conf.tmp && mv aria2-nginx.conf.tmp aria2-nginx.conf
+if [ -n "${DOMAIN:-}" ] && [ "$DOMAIN" = "localhost" ]; then
+    ./setup.sh --local
+elif [ -n "${DOMAIN:-}" ] && [ "$DOMAIN" != "nexly.dpdns.org" ]; then
+    ./setup.sh --mode "${SETUP_MODE:-cloudflare}" --domain "$DOMAIN"
+else
+    ./setup.sh
 fi
 
-if grep -q 'nexly\.dpdns\.org' aria2-nginx.conf; then
-    echo "  ⚠️ Warning: aria2-nginx.conf still uses 'nexly.dpdns.org' and Cloudflare AOP mTLS."
-    echo "     Pass DOMAIN=yourdomain.com or update aria2-nginx.conf + certs/ before exposing publicly (see DEPLOYMENT.md)."
+ACTIVE_NGINX_CONF=$(grep -E '^NGINX_CONF=' .env 2>/dev/null | head -n 1 | cut -d '=' -f2- | tr -d '"' || true)
+ACTIVE_NGINX_FILE="${ACTIVE_NGINX_CONF:-aria2-nginx.conf}"
+ACTIVE_NGINX_FILE="${ACTIVE_NGINX_FILE#./}"
+if [ -f "$ACTIVE_NGINX_FILE" ] && grep -q 'nexly\.dpdns\.org' "$ACTIVE_NGINX_FILE"; then
+    echo "  ⚠️ Warning: ${ACTIVE_NGINX_FILE} still uses 'nexly.dpdns.org' and Cloudflare AOP mTLS."
+    echo "     Re-run with './setup.sh --local' (for http://localhost) or './setup.sh --cloudflare --domain yourdomain.com' (see DEPLOYMENT.md)."
 fi
 
 echo "🚀 Starting Docker Compose stack..."

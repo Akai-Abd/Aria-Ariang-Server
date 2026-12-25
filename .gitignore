@@ -15,6 +15,7 @@ aria2/rclone.conf
 
 # Live configs mutated at runtime
 aria2/aria2.conf
+aria2-nginx.active.conf
 cloud-destinations.json
 
 # Database & FileBrowser Quantum runtime data

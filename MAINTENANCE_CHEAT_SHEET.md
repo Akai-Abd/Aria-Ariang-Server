@@ -1,6 +1,6 @@
 # Server & Local Maintenance Cheat Sheet (`Aria-Ariang-Server`)
 
-Quick reference for Git sync, Docker operations, container management, and server administration (`v1.3.0`).
+Quick reference for Git sync, Docker operations, container management, and server administration (`v1.4.1`).
 
 ---
 
@@ -178,11 +178,16 @@ docker compose -f docker-compose.yml restart filebrowser
 ## Maintenance Scripts & Automation
 
 ```bash
-# Host-side system health dashboard (trackers, disk, containers, queue, capacity, log tail)
+# Host-side system health dashboard (trackers, disk, containers, queue, capacity, Nginx mode / local routes, log tail)
 bash ~/Aria-Ariang-Server/check.sh
 
-# Pre-flight setup & permission repair
+# Pre-flight setup & permission repair (preserves existing mode on re-run)
 bash ~/Aria-Ariang-Server/setup.sh
+
+# Explicit mode selection (writes NGINX_CONF in .env without modifying tracked aria2-nginx.conf)
+bash ~/Aria-Ariang-Server/setup.sh --local
+bash ~/Aria-Ariang-Server/setup.sh --cloudflare --domain yourdomain.com
+bash ~/Aria-Ariang-Server/setup.sh --direct --domain yourdomain.com
 
 # Clean orphaned .aria2 / .torrent / empty folders (run inside aria2-pro with Aria2 args: <gid> <num_files> <path>)
 docker exec aria2-pro /config/script/clean.sh "" 1 "/downloads/<file_or_folder>"

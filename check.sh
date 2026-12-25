@@ -35,12 +35,16 @@ ICON_WARN="⚠️"
 ICON_SPEED="🚀"
 ICON_FILE="📁"
 
-# Load credentials from .env without executing arbitrary shell code
+# Load credentials and mode from .env without executing arbitrary shell code
 RCLONE_USER=""
 RCLONE_PASS=""
+DOMAIN=""
+NGINX_CONF=""
 if [ -f "$PROJECT_DIR/.env" ]; then
     RCLONE_USER=$(grep -E '^RCLONE_USER=' "$PROJECT_DIR/.env" | head -n 1 | cut -d '=' -f2- | tr -d '"' || true)
     RCLONE_PASS=$(grep -E '^RCLONE_PASS=' "$PROJECT_DIR/.env" | head -n 1 | cut -d '=' -f2- | tr -d '"' || true)
+    DOMAIN=$(grep -E '^DOMAIN=' "$PROJECT_DIR/.env" | head -n 1 | cut -d '=' -f2- | tr -d '"' || true)
+    NGINX_CONF=$(grep -E '^NGINX_CONF=' "$PROJECT_DIR/.env" | head -n 1 | cut -d '=' -f2- | tr -d '"' || true)
 fi
 
 # Header (only clear on interactive terminal)
@@ -175,7 +179,65 @@ else
     fi
 fi
 
-# --- 6. LOGS ---
+# --- 6. WEB ACCESS / NGINX ---
+echo -e "\n${CYAN}🌐  WEB ACCESS & NGINX MODE${RESET}"
+echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
+ACTIVE_NGINX_REL="${NGINX_CONF:-./aria2-nginx.conf}"
+ACTIVE_NGINX_FILE="$PROJECT_DIR/${ACTIVE_NGINX_REL#./}"
+if [ ! -f "$ACTIVE_NGINX_FILE" ]; then
+    echo -e "   ${RED}${ICON_X}  Missing Nginx config: ${ACTIVE_NGINX_REL}${RESET}"
+    FAILED=1
+else
+    if grep -Eq '^[[:space:]]*ssl_verify_client[[:space:]]+on;' "$ACTIVE_NGINX_FILE"; then
+        NGINX_MODE="HTTPS + Cloudflare AOP mTLS"
+        IS_LOCAL_HTTP=0
+    elif grep -Eq '^[[:space:]]*listen[[:space:]]+443[[:space:]]+ssl;' "$ACTIVE_NGINX_FILE"; then
+        NGINX_MODE="HTTPS (Direct / No mTLS)"
+        IS_LOCAL_HTTP=0
+    else
+        NGINX_MODE="Local HTTP"
+        IS_LOCAL_HTTP=1
+    fi
+    echo -e "   ${CYAN}ℹ️   Config   :${RESET} ${WHITE}${ACTIVE_NGINX_REL}${RESET} (${NGINX_MODE})"
+    echo -e "   ${CYAN}ℹ️   Domain   :${RESET} ${WHITE}${DOMAIN:-unset}${RESET}"
+
+    if [ "${DOMAIN:-localhost}" = "localhost" ] && [ "$IS_LOCAL_HTTP" -eq 0 ]; then
+        echo -e "   ${YELLOW}${ICON_WARN}  DOMAIN is localhost, but Nginx is in HTTPS/mTLS mode.${RESET}"
+        echo -e "   ${GRAY}    Fix: ./setup.sh --local && docker compose -f docker-compose.yml up -d nginx-proxy${RESET}"
+        FAILED=1
+    elif [ "${DOMAIN:-localhost}" = "localhost" ] && grep -q 'nexly\.dpdns\.org' "$ACTIVE_NGINX_FILE"; then
+        echo -e "   ${YELLOW}${ICON_WARN}  Nginx still references nexly.dpdns.org.${RESET}"
+        echo -e "   ${GRAY}    Fix: ./setup.sh --local && docker compose -f docker-compose.yml up -d nginx-proxy${RESET}"
+        FAILED=1
+    elif [ "$IS_LOCAL_HTTP" -eq 1 ] && command -v curl >/dev/null 2>&1; then
+        check_local_route() {
+            local label="$1"
+            local url="$2"
+            local host_hdr="${3:-}"
+            local code=""
+            if [ -n "$host_hdr" ]; then
+                code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 3 -H "Host: ${host_hdr}" "$url" 2>/dev/null || echo "000")
+            else
+                code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 3 "$url" 2>/dev/null || echo "000")
+            fi
+            local display_url="$url"
+            [ -n "$host_hdr" ] && display_url="http://${host_hdr}/"
+            if [[ "$code" =~ ^(200|301|302|401)$ ]]; then
+                printf "   ${GREEN}${ICON_CHECK}${RESET}  %-16s %s ${GRAY}(HTTP %s)${RESET}\n" "$label" "$display_url" "$code"
+            else
+                printf "   ${RED}${ICON_X}${RESET}  %-16s %s ${RED}(HTTP %s)${RESET}\n" "$label" "$display_url" "$code"
+                FAILED=1
+            fi
+        }
+        check_local_route "AriaNg" "http://127.0.0.1/"
+        check_local_route "Nexly Live" "http://127.0.0.1/live/"
+        check_local_route "FileBrowser" "http://127.0.0.1/download/"
+        check_local_route "Portainer" "http://127.0.0.1/portainer/"
+        check_local_route "Rclone GUI" "http://127.0.0.1/" "rclone.localhost"
+    fi
+fi
+
+# --- 7. LOGS ---
 echo -e "\n${GRAY}${ICON_LOG}  RECENT ACTIVITY${RESET}"
 echo -e "${GRAY}──────────────────────────────────────────────────────────────────${RESET}"
 if [ -f "$PROJECT_DIR/aria2/upload.log" ]; then

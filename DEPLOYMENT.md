@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> **Goal:** Get **Aria-AriaNg Server** (`v1.3.0`) running smoothly from scratch on either your **local machine** or a **VPS** — without surprises.
+> **Goal:** Get **Aria-AriaNg Server** (`v1.4.1`) running smoothly from scratch on either your **local machine** or a **VPS** — in one clean setup step.
 
 ---
 
@@ -15,7 +15,7 @@
 - [What's Running After Deployment](#running-services)
 
 > [!IMPORTANT]
-> The repository's [aria2-nginx.conf](aria2-nginx.conf) ships configured for the production domain (`nexly.dpdns.org`) and Cloudflare Authenticated Origin Pulls (mTLS). [setup.sh](setup.sh) automatically fetches `certs/authenticated_origin_pull_ca.pem` when missing so Nginx never crash-loops on a fresh clone, and each part below walks you through switching the domain and TLS mode cleanly.
+> [setup.sh](setup.sh) supports three deployment modes (`--local`, `--cloudflare`, and `--direct`) and sets `NGINX_CONF` in `.env` automatically without modifying the tracked [aria2-nginx.conf](aria2-nginx.conf). Local installs use [aria2-nginx.local.conf](aria2-nginx.local.conf) (plain `http://localhost` + `http://rclone.localhost`, zero TLS/mTLS errors). VPS installs render a git-ignored `aria2-nginx.active.conf` for your domain. Existing production setups with no `NGINX_CONF` keep using `aria2-nginx.conf` unchanged.
 
 ---
 
@@ -41,66 +41,59 @@ git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
 cd Aria-Ariang-Server
 ```
 
-### Step 3 — Run first-time setup
+### Step 3 — Run one-time local setup
 ```bash
-chmod +x setup.sh check.sh
-./setup.sh
+chmod +x setup.sh check.sh deploy.sh
+./setup.sh --local
 ```
+*(If you run `./setup.sh` without flags in a terminal, press **Enter** to pick option `1) Local machine`.)*
+
 This automatically:
-- Creates folders (`downloads`, `aria2`, `rclone`, `script`, `certs`, `filebrowser-data`) and file bind-mounts (`aria2/upload.log`, `cloud-destinations.json`)
+- Creates folders (`downloads`, `aria2`, `rclone`, `script`, `certs`, `filebrowser-data`) and file bind-mounts (`aria2/upload.log`, `aria2/history.jsonl`, `aria2/backup.log`, `aria2/tracker.log`, `aria2/upload-queue.json`, `cloud-destinations.json`)
 - Copies `.env.example` → `.env` with strong random passwords and matches your `PUID`/`PGID`
-- Seeds `aria2/aria2.conf` and `filebrowser-data/config.yaml` (`minLength: 10`), and generates `.htpasswd` if Basic Auth is enabled in `aria2-nginx.conf`
-- Creates a temporary self-signed HTTPS certificate (`certs/aria2.pem`, `certs/aria2.key`)
-- Fetches `certs/authenticated_origin_pull_ca.pem` if missing and enabled in `aria2-nginx.conf`
+- Sets `DOMAIN=localhost` and `NGINX_CONF=./aria2-nginx.local.conf` (plain HTTP, **no Cloudflare mTLS**, **no `nexly.dpdns.org` redirects**)
+- Seeds `aria2/aria2.conf` and `filebrowser-data/config.yaml` (`minLength: 10`)
 - Sets least-privilege permissions (`750` on data/config dirs, `600` on secrets, keys, DB, and logs)
 
-### Step 4 — Configure for `localhost`
-Point the config at `localhost` and turn off Cloudflare-only client certificate verification:
-```bash
-sed -i 's/^DOMAIN=.*/DOMAIN=localhost/' .env
-sed -i 's/nexly\.dpdns\.org/localhost/g' aria2-nginx.conf
-sed -i 's/^\([[:space:]]*\)ssl_client_certificate/# \1ssl_client_certificate/' aria2-nginx.conf
-sed -i 's/^\([[:space:]]*\)ssl_verify_client on;/# \1ssl_verify_client on;/' aria2-nginx.conf
-```
-*(Optional)* Edit `.env` (`nano .env`) to set your timezone, e.g. `TZ=UTC` or `TZ=America/New_York`.
+> [!WARNING]
+> **Do NOT run `cp .env.example .env` after `./setup.sh`.** That overwrites your generated secrets and `PUID`/`PGID`. To check your generated credentials, run:
+> ```bash
+> grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)=' .env
+> ```
+> *(Optional)* Edit `.env` (`nano .env`) only if you want to change `TZ` (e.g. `TZ=UTC` or `TZ=America/New_York`).
 
-### Step 5 — Save your generated passwords
-```bash
-grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN)=' .env
-```
-
-### Step 6 — Start all services
+### Step 4 — Start all services & verify
 ```bash
 docker compose -f docker-compose.yml pull
 docker compose -f docker-compose.yml up -d --remove-orphans
 ```
-Wait ~30 seconds, then verify:
+Wait ~30 seconds, then verify both containers and live `http://localhost` routes:
 ```bash
 docker compose -f docker-compose.yml ps
-./check.sh
+bash check.sh
 ```
-All 6 containers (`aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `nexly-dashboard`) should show **Up** (`healthy` where a healthcheck exists).
+All 6 containers (`aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `nexly-dashboard`) should show **Up** (`healthy` where a healthcheck exists), and Section 6 (`WEB ACCESS & NGINX MODE`) should report **Local HTTP** with HTTP `200`/`302` for all 5 routes.
 
-### Step 7 — Open the apps in your browser
-Your browser will show a self-signed certificate warning the first time — click **Advanced → Proceed** once.
+### Step 5 — Open the apps in your browser
+Use **`http://`** (no certificate warning!):
 
 | App | URL | Login |
 | :--- | :--- | :--- |
-| **AriaNg** (Downloader) | `https://localhost/` | Paste `RPC_SECRET` inside Settings (see Step 8) |
-| **Nexly Live Dashboard** | `https://localhost/live/` | No login locally |
-| **FileBrowser Quantum** | `https://localhost/download/` | `FB_USER` / `FB_PASS` from `.env` |
-| **Portainer** (Docker UI) | `https://localhost/portainer/` | Create your admin account on first visit |
-| **Rclone Web GUI** | `https://rclone.localhost/` | `RCLONE_USER` / `RCLONE_PASS` from `.env` |
+| **AriaNg** (Downloader) | `http://localhost/` | Paste `RPC_SECRET` inside Settings (see Step 6) |
+| **Nexly Live Dashboard** | `http://localhost/live/` | No login locally |
+| **FileBrowser Quantum** | `http://localhost/download/` | `FB_USER` / `FB_PASS` from `.env` |
+| **Portainer** (Docker UI) | `http://localhost/portainer/` | Create your admin account on first visit *(note spelling: `/portainer/`)* |
+| **Rclone Web GUI** | `http://rclone.localhost/` | `RCLONE_USER` / `RCLONE_PASS` from `.env` |
 
-*(If `rclone.localhost` does not resolve on your computer, add `127.0.0.1 rclone.localhost` to `/etc/hosts` — or `C:\Windows\System32\drivers\etc\hosts` on Windows.)*
+*(`http://localhost/rclone/` automatically redirects to `http://rclone.localhost/login?url=http%3A%2F%2Frclone.localhost%2Frclone-api`. If `rclone.localhost` does not resolve on your computer, add `127.0.0.1 rclone.localhost` to `/etc/hosts` — or `C:\Windows\System32\drivers\etc\hosts` on Windows.)*
 
-### Step 8 — Connect AriaNg to Aria2 (1-time)
-1. Open `https://localhost/`.
+### Step 6 — Connect AriaNg to Aria2 (1-time)
+1. Open `http://localhost/`.
 2. Go to **AriaNg Settings → RPC**.
 3. Set:
    - **Aria2 RPC Address:** `localhost`
-   - **Protocol:** `HTTPS`
-   - **Port:** `443`
+   - **Protocol:** `HTTP` (or `WebSocket (ws)`)
+   - **Port:** `80`
    - **RPC Path:** `jsonrpc`
    - **Aria2 RPC Secret Token:** paste `RPC_SECRET` from `.env`
 4. Reload the page — Aria2 Status should turn **Connected**.
@@ -126,35 +119,25 @@ Your browser will show a self-signed certificate warning the first time — clic
 - **Oracle Cloud (important extra step):** go to **Networking → Virtual Cloud Networks → your VCN → Default Security List → Add Ingress Rules** and add TCP `80` and TCP `443` from `0.0.0.0/0` (or Cloudflare IP ranges). Add TCP/UDP `6888` only if you enable inbound BitTorrent/DHT in [docker-compose.yml](docker-compose.yml).
 
 ### Step 3 — Run the automated installer on your VPS
-SSH into your server and run [deploy.sh](deploy.sh):
+SSH into your server and run [deploy.sh](deploy.sh) with your domain (no `https://`, no trailing slash):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | DOMAIN=yourdomain.com bash
 cd ~/Aria-Ariang-Server
 ```
-This installs system packages (`git`, `curl`, `jq`, `apache2-utils`, `iptables-persistent`), opens OS firewall ports `80`/`443`, installs Docker, clones the repo, runs [setup.sh](setup.sh) (including fetching `certs/authenticated_origin_pull_ca.pem`), pulls Docker Hub images, and starts the stack.
+This installs system packages (`git`, `curl`, `jq`, `apache2-utils`, `iptables-persistent`), opens OS firewall ports `80`/`443`, installs Docker, clones the repo, runs `./setup.sh --mode cloudflare --domain yourdomain.com` (generating git-ignored `aria2-nginx.active.conf` and fetching `certs/authenticated_origin_pull_ca.pem`), pulls Docker Hub images, and starts the stack.
 
 > [!NOTE]
-> If you prefer manual setup instead of `deploy.sh`, install Docker (`curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker "$USER" && newgrp docker`), clone the repo, and run `./setup.sh`.
+> If you prefer manual setup instead of `deploy.sh`, install Docker (`curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker "$USER" && newgrp docker`), clone the repo, and run `./setup.sh --cloudflare --domain yourdomain.com`.
 
-### Step 4 — Set your real domain (and timezone)
-Replace `yourdomain.com` with your actual domain (no `https://`, no trailing slash):
-```bash
-sed -i 's/^DOMAIN=.*/DOMAIN=yourdomain.com/' .env
-sed -i 's/nexly\.dpdns\.org/yourdomain.com/g' aria2-nginx.conf
-```
-*(This updates both plain and URL-encoded `rclone.yourdomain.com` redirects in [aria2-nginx.conf](aria2-nginx.conf).)*
-
-Optional — update timezone (or Rclone tuning / `BACKUP_DEST`) in `.env`:
+### Step 4 — Review `.env` (optional)
+Your domain and generated secrets are already saved in `.env` (`setup.sh` rejects empty or `changeme` values). Edit `.env` only if you want to customize timezone, Rclone tuning, or `BACKUP_DEST`:
 ```bash
 nano .env
 ```
 
-> [!WARNING]
-> `setup.sh` rejects empty or `changeme` values for `RPC_SECRET`, `RCLONE_PASS`, and `FB_PASS`.
-
 Save your generated credentials:
 ```bash
-grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN)=' .env
+grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)=' .env
 ```
 
 ### Step 5 — Install Cloudflare Origin CA + enable Authenticated Origin Pulls
@@ -218,14 +201,13 @@ docker compose -f docker-compose.yml ps
 
 If you want to connect directly to your domain (no Cloudflare proxy):
 
-1. Run **Steps 2–4** from Part B (skip Step 1).
-2. In [aria2-nginx.conf](aria2-nginx.conf), disable Cloudflare mTLS:
+1. Run **Step 2** from Part B, clone the repo, and run:
    ```bash
-   sed -i 's/^\([[:space:]]*\)ssl_client_certificate/# \1ssl_client_certificate/' aria2-nginx.conf
-   sed -i 's/^\([[:space:]]*\)ssl_verify_client on;/# \1ssl_verify_client on;/' aria2-nginx.conf
+   ./setup.sh --direct --domain yourdomain.com
    ```
-3. **Turn on HTTP Basic Auth** so your server is password-protected (required on a public IP):
-   - Edit `aria2-nginx.conf` (`nano aria2-nginx.conf`).
+   This renders git-ignored `aria2-nginx.active.conf` with Cloudflare mTLS commented out and generates a SAN self-signed cert in `certs/`.
+2. **Turn on HTTP Basic Auth** so your server is password-protected (required on a public IP):
+   - Edit `aria2-nginx.active.conf` (`nano aria2-nginx.active.conf`).
    - Inside **both** `listen 443 ssl;` `server { ... }` blocks, add:
      ```nginx
      auth_basic "Restricted";
@@ -238,8 +220,8 @@ If you want to connect directly to your domain (no Cloudflare proxy):
      *(So Aria2 uses `RPC_SECRET` and Rclone API uses `RCLONE_USER`/`RCLONE_PASS` instead of colliding with `.htpasswd`.)*
    - Uncomment `- ./.htpasswd:/etc/nginx/.htpasswd:ro` under `nginx-proxy.volumes` in [docker-compose.yml](docker-compose.yml), then re-run `./setup.sh` to generate `.htpasswd` with `FB_USER` / `FB_PASS` from `.env`.
    - *(Optional)* Also set `DASHBOARD_USER` / `DASHBOARD_PASS` in `.env` for app-level auth on Nexly Live.
-4. Replace the self-signed `certs/aria2.pem` and `certs/aria2.key` with valid **Let's Encrypt** certificates (or mount Certbot's certs and add a `certbot` service with a reload hook).
-5. Start/restart and verify:
+3. Replace the self-signed `certs/aria2.pem` and `certs/aria2.key` with valid **Let's Encrypt** certificates (or mount Certbot's certs and add a `certbot` service with a reload hook).
+4. Start/restart and verify:
    ```bash
    docker compose -f docker-compose.yml up -d --remove-orphans
    docker compose -f docker-compose.yml restart nginx-proxy
@@ -273,12 +255,14 @@ Then add and enable destinations in the **Nexly Live Cloud drawer** (or edit `cl
 
 | Problem | Cause | Fix |
 | :--- | :--- | :--- |
-| **`nginx-proxy` keeps restarting** | Missing `authenticated_origin_pull_ca.pem` or bad cert path | Check `docker compose -f docker-compose.yml logs nginx-proxy`. Download the CA cert (Part B Step 5) or comment out `ssl_client_certificate` + `ssl_verify_client on;`. |
-| **HTTP 400 ("No required SSL certificate was sent")** | Direct-to-origin request while Cloudflare mTLS is ON | Always visit via your Cloudflare-proxied domain and ensure **Authenticated Origin Pulls** is ON in Cloudflare SSL/TLS → Origin Server. |
+| **Pages won't open on `localhost` (`/`, `/live/`, `/download/`, `/portainer/`, `/rclone/`)** | Old `aria2-nginx.conf` (Cloudflare mTLS + `nexly.dpdns.org` redirect) is active, or browser cached a `301` redirect | Run `./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy`, clear browser site data for `localhost` (or try incognito), and run `bash check.sh`. Check spelling: `/portainer/` (not `/potainer/`). |
+| **Secret mismatch / login fails after running `cp .env.example .env`** | Copying `.env.example` after `./setup.sh` overwrote generated secrets | Never overwrite `.env` after `./setup.sh`. Match `rpc-secret=` in `aria2/aria2.conf` with `.env` (or remove `.env` + `aria2/aria2.conf` + `filebrowser-data/config.yaml` on a fresh install and re-run `./setup.sh --local`). |
+| **`nginx-proxy` keeps restarting** | Missing `authenticated_origin_pull_ca.pem` or bad cert path | Check `docker compose -f docker-compose.yml logs nginx-proxy`. Run `./setup.sh --local` (local), download the CA cert (Part B Step 5), or run `./setup.sh --direct --domain yourdomain.com`. |
+| **HTTP 400 ("No required SSL certificate was sent")** | Direct-to-origin request while Cloudflare mTLS is ON | On local machines, switch with `./setup.sh --local`. On VPS, visit via your Cloudflare-proxied domain and ensure **Authenticated Origin Pulls** is ON in Cloudflare SSL/TLS → Origin Server. |
 | **Cloudflare 522 / 526** | Firewall blocked or wrong SSL mode | Open ports `80`/`443` (plus Oracle VCN Security List), check DNS A records, set SSL mode to **Full (strict)**, and verify `certs/aria2.pem` + `certs/aria2.key` match your domain. |
 | **Aria2 `errorCode=16: Permission denied`** | `downloads/` owned by root instead of `${PUID}:${PGID}` | Re-run `./setup.sh` inside the project folder to repair ownership and permissions. |
 | **FileBrowser won't start or rejects login** | Missing or unreadable `filebrowser-data/config.yaml` | Run `docker compose -f docker-compose.yml stop filebrowser && ./setup.sh && docker compose -f docker-compose.yml up -d filebrowser`. |
-| **Rclone Web GUI missing under `/rclone/`** | `rclone/rclone:1.76.1` (`rclone gui`) requires root `/` path | Access via `https://rclone.yourdomain.com/` (or `https://rclone.localhost/` locally). `/rclone/` redirects there automatically. |
+| **Rclone Web GUI missing under `/rclone/`** | `rclone/rclone:1.76.1` (`rclone gui`) requires root `/` path | Access via `http://rclone.localhost/` (local) or `https://rclone.yourdomain.com/` (VPS). `/rclone/` redirects there automatically. |
 | **Port 80/443 already in use (local)** | Another app (Apache/Nginx/IIS/Caddy) holds the ports | Stop the other web server and re-run `docker compose -f docker-compose.yml up -d`. |
 | **Docker tries to build instead of pulling** | A local `docker-compose.override.yml` exists | Always pass `-f docker-compose.yml` to `docker compose` commands. |
 | **BitTorrent downloads stay at 0 peers** | Inbound BT/DHT port `6888` is commented out | Uncomment ports `6888:6888/tcp` and `6888:6888/udp` in [docker-compose.yml](docker-compose.yml) and open TCP/UDP `6888` in your firewall/VCN. |

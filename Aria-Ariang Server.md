@@ -287,7 +287,7 @@ RUN mkdir -p /etc/services.d/crond && \
 | **Image** | `nginx:alpine` |
 | **Container** | `nginx-proxy` |
 | **Ports** | `80:80`, `443:443` |
-| **Config** | `aria2-nginx.conf` (mounted `:ro`) |
+| **Config** | `${NGINX_CONF:-./aria2-nginx.conf}` (mounted `:ro`: `aria2-nginx.local.conf` for local HTTP, git-ignored `aria2-nginx.active.conf` for `--cloudflare`/`--direct`, or legacy `aria2-nginx.conf`) |
 | **Dependencies** | Waits for `aria2-pro`, `rclone`, `filebrowser`, and `dashboard` to report `service_healthy` |
 
 #### Routing Table (`aria2-nginx.conf`)
@@ -521,9 +521,9 @@ auth:
 
 | Script | Purpose |
 |:---|:---|
-| `deploy.sh` | Turnkey fresh VPS setup: packages (`git`, `curl`, `jq`, `apache2-utils`, `iptables-persistent`), iptables 80/443, Docker install, repo clone/pull, `setup.sh`, optional `DOMAIN=` rewrite for `.env` & `aria2-nginx.conf`, `docker compose -f docker-compose.yml pull && up -d --remove-orphans` |
-| `setup.sh` | Pre-flight init: creates dirs (`certs`, `downloads`, `aria2`, `rclone`, `script`, `filebrowser-data`) & bind-mount files (`aria2/{upload.log,history.jsonl,backup.log,tracker.log,upload-queue.json}`, `cloud-destinations.json`), generates strong random `.env` secrets (`openssl rand -hex 16`), seeds `aria2/aria2.conf` from example (injecting `RPC_SECRET`), conditionally generates `.htpasswd` only when `auth_basic_user_file` is enabled, creates temporary self-signed SSL cert (365d) if missing, auto-fetches Cloudflare AOP CA cert when missing & enabled, seeds `filebrowser-data/config.yaml` from `filebrowser-config.yaml.example` (injecting `FB_USER`/`FB_PASS`, `minLength: 10`), sets least-privilege perms (`750` `downloads aria2 rclone filebrowser-data`, `755` `script`, `600` `.env aria2/{upload.log,history.jsonl,backup.log,tracker.log,upload-queue.json} filebrowser-data/config.yaml filebrowser-data/filebrowser.sqlite rclone/rclone.conf aria2/aria2.conf certs/aria2.key`, `644` `.htpasswd cloud-destinations.json`), and warns if `docker-compose.override.yml` is present |
-| `check.sh` | CLI health dashboard (parses `.env` safely without `source`, uses `df -Ph`, passes Rclone creds via `docker exec -e`) checking 6 sections: BT trackers, disk usage (`downloads/`), all 6 expected containers (marks missing/stopped), Rclone transfer queue (`core/stats`), first enabled cloud remote capacity (`rclone about --json`, 3 retries, GiB/TiB formatting), and last 3 lines of `upload.log` |
+| `deploy.sh` | Turnkey fresh VPS setup: packages (`git`, `curl`, `jq`, `apache2-utils`, `iptables-persistent`), iptables 80/443, Docker install, repo clone/pull, mode-aware `setup.sh` (`--local` when `DOMAIN=localhost`, `--mode ${SETUP_MODE:-cloudflare} --domain "$DOMAIN"` otherwise), `docker compose -f docker-compose.yml pull && up -d --remove-orphans` |
+| `setup.sh` | Mode-aware pre-flight init (`--local`, `--cloudflare`, `--direct`, `--domain`, or interactive prompt defaulting to `local`): creates dirs & bind-mount files, generates strong random `.env` secrets (`openssl rand -hex 16`), configures `NGINX_CONF` (`aria2-nginx.local.conf` for zero-TLS `http://localhost` + `http://rclone.localhost`, or git-ignored `aria2-nginx.active.conf` leaving `aria2-nginx.conf` untouched), preserves legacy production `.env` on re-run, seeds `aria2/aria2.conf` (and warns if `.env` `RPC_SECRET` drifts), conditionally generates `.htpasswd`, creates SAN self-signed cert only for TLS modes, auto-fetches Cloudflare AOP CA only when enabled, seeds `filebrowser-data/config.yaml`, uses non-blocking `sudo -n` when non-interactive, and prints ready-to-open URLs |
+| `check.sh` | CLI health dashboard (parses `.env` safely without `source`, uses `df -Ph`, passes Rclone creds via `docker exec -e`) checking 7 sections: BT trackers, disk usage (`downloads/`), all 6 expected containers, Rclone transfer queue (`core/stats`), first enabled cloud remote capacity (`rclone about --json`), active Nginx mode / localhost route reachability (warns if `DOMAIN=localhost` still points at HTTPS/mTLS or `nexly.dpdns.org`), and last 3 lines of `upload.log` |
 | `script/upload.sh` | Aria2 `on-download-complete` hook: copytruncate 1 MB log rotation (`.1`/`.2`/`.3`), `flock` mutex (`7200s` max wait), `*.aria2` control-file check, resolves target subfolders via Aria2 RPC `.result.dir` (refusing to delete multi-file folders if unavailable) and `.torrent` metadata via JSON-RPC (`resolve_torrent_file`, honoring `delete-dot-torrent` in `script.conf`), reads enabled destinations from `cloud-destinations.json`, uses **`operations/copyfile`** (single file) or **`sync/copy`** (directory) via Rclone RC API (`_async: true`) with `curl` timeouts (`10s`/`60s`/`30s`), start retries `5` (`5s→120s`), poll every `2s` (max `4h`, abort after `5` consecutive failures), upload retries `3` (`attempt * 60s`). Records failed uploads in `aria2/upload-queue.json` (clearing on success) and appends JSONL stats to `aria2/history.jsonl` (rotated at 1 MB). Removes local files (and `.torrent` metadata) **only** if `ALL_SUCCESS=true` across every destination |
 | `script/backup.sh` | Daily 03:00 config backup via Rclone RC API `/sync/copy` to `BACKUP_DEST` or first enabled remote `:Aria2Backups/<YYYYMMDD>`. Redacts `rpc-secret=` and strips `bt-tracker=`, `chown`s staging dir to `PUID:PGID` for non-root `rclone`, verifies uploaded files via `operations/list`, and prunes `YYYYMMDD` snapshots older than `BACKUP_KEEP_DAYS` (default `14`) via `operations/purge` |
 | `script/restore.sh` | CLI snapshot restore tool (`--list`, `<YYYYMMDD>`, `--dry-run`, `--yes`): pulls snapshots via Rclone RC API, prints unified diffs, backs up overwritten files to `*.bak`, restores `script.conf`, `cloud-destinations.json`, and scripts with proper modes, and stages `aria2.conf.sanitized` for manual review |
@@ -622,7 +622,8 @@ Aria-Ariang-Server/
 ├── .gitignore                                     # Excludes secrets, certs, runtime files, .superpowers/
 ├── .github/workflows/docker-publish.yml           # Test gate, multi-arch Docker Hub CI & auto GitHub Release
 ├── Dockerfile.aria2                               # Aria2 Pro + s6 crond (1 MB log capping)
-├── aria2-nginx.conf                               # Reverse proxy, subdomain routing, mTLS AOP, security headers
+├── aria2-nginx.conf                               # Production Cloudflare HTTPS + mTLS template (legacy default)
+├── aria2-nginx.local.conf                         # Local HTTP config (localhost + rclone.localhost)
 ├── cloud-destinations.example.json                # Empty template for cloud-destinations.json
 ├── docker-compose.yml                             # Production 6-service stack (Docker Hub images)
 ├── docker-compose.override.yml                    # Dev-only local builds (git-ignored)
@@ -859,7 +860,8 @@ docker compose up -d --no-deps --force-recreate dashboard
 
 | Symptom | Check |
 |:---|:---|
-| Direct IP returns `400 No required SSL certificate` | Expected — Cloudflare AOP mTLS is active. Access via `https://nexly.dpdns.org/`. |
+| Direct IP returns `400 No required SSL certificate` | Expected — Cloudflare AOP mTLS is active. Access via `https://nexly.dpdns.org/` (or run `./setup.sh --local` for local HTTP). |
+| Pages don't open on `localhost` | Run `./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy`, clear cached `301` redirects, and verify with `bash check.sh`. Note `/portainer/` spelling. |
 | Nginx fails reload after pulling `6cf9bae` | Confirm `certs/authenticated_origin_pull_ca.pem` exists locally on VPS (chmod `644`). |
 | `/live/` still shows old UI after `docker compose pull` | GitHub Actions `v*` build hadn't finished yet, or browser cache — check Actions & verify `grep -q "trafficChartSvg" /app/public/index.html`. |
 | `rclone` UI broken / "URL is not configured" | Confirm `rclone.nexly.dpdns.org` DNS + Cloudflare Access exist, wildcard cert covers `*.nexly.dpdns.org`, and Nginx routes `/` → `302 /login?url=...`, `/login` → `rclone:5580`, `/rclone-api/` → `rclone:5572`. |

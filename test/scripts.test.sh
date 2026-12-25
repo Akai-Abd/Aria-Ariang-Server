@@ -665,6 +665,134 @@ EOF
     pass "restore.sh lists YYYYMMDD snapshots and restores safely with .bak and chmod 600"
 }
 
+# --- Test 14: setup.sh --local configures HTTP localhost without mTLS or production redirects ---
+test_setup_local_mode() {
+    local tdir="$TMP_ROOT/setup_local"
+    mkdir -p "$tdir/aria2" "$tdir/script"
+    cp "$REPO_ROOT/setup.sh" "$REPO_ROOT/.env.example" "$REPO_ROOT/aria2-nginx.conf" "$REPO_ROOT/aria2-nginx.local.conf" "$REPO_ROOT/filebrowser-config.yaml.example" "$tdir/"
+    cp "$REPO_ROOT/aria2/aria2.conf.example" "$tdir/aria2/"
+
+    bash "$tdir/setup.sh" --local </dev/null >/dev/null 2>&1
+
+    if ! grep -qx 'DOMAIN=localhost' "$tdir/.env"; then
+        fail "setup.sh --local sets DOMAIN=localhost" "$(grep '^DOMAIN=' "$tdir/.env" || echo missing)"
+        return
+    fi
+    if ! grep -qx 'NGINX_CONF=./aria2-nginx.local.conf' "$tdir/.env"; then
+        fail "setup.sh --local sets NGINX_CONF=./aria2-nginx.local.conf" "$(grep '^NGINX_CONF=' "$tdir/.env" || echo missing)"
+        return
+    fi
+    if grep -q 'nexly\.dpdns\.org' "$tdir/aria2-nginx.local.conf"; then
+        fail "aria2-nginx.local.conf avoids nexly.dpdns.org" "found production domain"
+        return
+    fi
+    if grep -Eq '^[[:space:]]*ssl_verify_client[[:space:]]+on;' "$tdir/aria2-nginx.local.conf"; then
+        fail "aria2-nginx.local.conf disables Cloudflare mTLS" "found ssl_verify_client on"
+        return
+    fi
+    if [ -f "$tdir/certs/authenticated_origin_pull_ca.pem" ]; then
+        fail "setup.sh --local skips Cloudflare AOP CA download" "AOP CA file exists"
+        return
+    fi
+    for route in '/live/' '/download/' '/portainer/' '/rclone/' '/jsonrpc' '/socket.io/'; do
+        if ! grep -q "$route" "$tdir/aria2-nginx.local.conf"; then
+            fail "aria2-nginx.local.conf includes $route route" "missing $route"
+            return
+        fi
+    done
+    if ! grep -q 'http://rclone.localhost/login' "$tdir/aria2-nginx.local.conf"; then
+        fail "aria2-nginx.local.conf redirects /rclone to http://rclone.localhost" "missing redirect"
+        return
+    fi
+    if ! grep -q '^rpc-secret=' "$tdir/aria2/aria2.conf"; then
+        fail "setup.sh --local seeds aria2.conf with rpc-secret" "missing rpc-secret"
+        return
+    fi
+    # Idempotent re-run must preserve generated secrets and local mode
+    local orig_secret
+    orig_secret="$(grep '^RPC_SECRET=' "$tdir/.env")"
+    bash "$tdir/setup.sh" </dev/null >/dev/null 2>&1
+    if [ "$(grep '^RPC_SECRET=' "$tdir/.env")" != "$orig_secret" ]; then
+        fail "setup.sh re-run preserves RPC_SECRET" "secret changed"
+        return
+    fi
+    if ! grep -qx 'NGINX_CONF=./aria2-nginx.local.conf' "$tdir/.env"; then
+        fail "setup.sh re-run preserves local NGINX_CONF" "NGINX_CONF changed"
+        return
+    fi
+    pass "setup.sh --local configures clean HTTP localhost mode and is idempotent"
+}
+
+# --- Test 15: setup.sh --direct renders active nginx config without mTLS or tracked-file edits ---
+test_setup_direct_mode_renders_active_conf() {
+    local tdir="$TMP_ROOT/setup_direct"
+    mkdir -p "$tdir/aria2" "$tdir/script"
+    cp "$REPO_ROOT/setup.sh" "$REPO_ROOT/.env.example" "$REPO_ROOT/aria2-nginx.conf" "$REPO_ROOT/aria2-nginx.local.conf" "$REPO_ROOT/filebrowser-config.yaml.example" "$tdir/"
+    cp "$REPO_ROOT/aria2/aria2.conf.example" "$tdir/aria2/"
+    local orig_hash
+    orig_hash="$(sha256sum "$tdir/aria2-nginx.conf" | awk '{print $1}')"
+
+    bash "$tdir/setup.sh" --direct --domain aria.example.com </dev/null >/dev/null 2>&1
+
+    if ! grep -qx 'DOMAIN=aria.example.com' "$tdir/.env"; then
+        fail "setup.sh --direct writes DOMAIN" "$(grep '^DOMAIN=' "$tdir/.env" || echo missing)"
+        return
+    fi
+    if ! grep -qx 'NGINX_CONF=./aria2-nginx.active.conf' "$tdir/.env"; then
+        fail "setup.sh --direct writes NGINX_CONF=./aria2-nginx.active.conf" "missing active conf"
+        return
+    fi
+    if grep -q 'nexly\.dpdns\.org' "$tdir/aria2-nginx.active.conf"; then
+        fail "setup.sh --direct replaces nexly.dpdns.org" "still contains nexly.dpdns.org"
+        return
+    fi
+    if grep -Eq '^[[:space:]]*ssl_verify_client[[:space:]]+on;' "$tdir/aria2-nginx.active.conf"; then
+        fail "setup.sh --direct disables ssl_verify_client" "ssl_verify_client still enabled"
+        return
+    fi
+    if [ "$(sha256sum "$tdir/aria2-nginx.conf" | awk '{print $1}')" != "$orig_hash" ]; then
+        fail "setup.sh --direct leaves tracked aria2-nginx.conf untouched" "aria2-nginx.conf modified"
+        return
+    fi
+    if [ ! -f "$tdir/certs/aria2.pem" ] || ! openssl x509 -in "$tdir/certs/aria2.pem" -noout -text | grep -q 'DNS:aria.example.com'; then
+        fail "setup.sh --direct generates SAN cert for domain" "missing SAN DNS:aria.example.com"
+        return
+    fi
+    pass "setup.sh --direct renders active config with SAN cert and leaves aria2-nginx.conf intact"
+}
+
+# --- Test 16: setup.sh preserves legacy production config on re-run without flags ---
+test_setup_preserves_legacy_production_env() {
+    local tdir="$TMP_ROOT/setup_legacy"
+    mkdir -p "$tdir/aria2" "$tdir/script" "$tdir/certs"
+    cp "$REPO_ROOT/setup.sh" "$REPO_ROOT/.env.example" "$REPO_ROOT/aria2-nginx.conf" "$REPO_ROOT/aria2-nginx.local.conf" "$REPO_ROOT/filebrowser-config.yaml.example" "$tdir/"
+    cp "$REPO_ROOT/aria2/aria2.conf.example" "$tdir/aria2/"
+    touch "$tdir/certs/aria2.key" "$tdir/certs/aria2.pem" "$tdir/certs/authenticated_origin_pull_ca.pem"
+    cat > "$tdir/.env" <<'EOF'
+RPC_SECRET=legacysecret123456
+RCLONE_USER=admin
+RCLONE_PASS=legacypass123456
+FB_USER=admin
+FB_PASS=legacyfbpass1234
+TZ=Asia/Kolkata
+PUID=1001
+PGID=1001
+DOMAIN=prod.example.com
+EOF
+
+    bash "$tdir/setup.sh" </dev/null >/dev/null 2>&1
+
+    if grep -q '^NGINX_CONF=./aria2-nginx.local.conf' "$tdir/.env"; then
+        fail "setup.sh preserves legacy production setup" "switched existing production .env to local mode"
+        return
+    fi
+    if ! grep -qx 'DOMAIN=prod.example.com' "$tdir/.env"; then
+        fail "setup.sh preserves legacy DOMAIN" "DOMAIN changed"
+        return
+    fi
+    pass "setup.sh preserves legacy production .env without clobbering Nginx config"
+}
+
 test_backup_shared_staging_and_timeout
 test_core_delete_multiple_torrents_with_spaces
 test_core_rpc_escaping_and_timeout
@@ -678,6 +806,9 @@ test_upload_records_failure_queue_and_history
 test_upload_clears_queue_and_records_success
 test_backup_prunes_old_snapshots
 test_restore_list_and_apply
+test_setup_local_mode
+test_setup_direct_mode_renders_active_conf
+test_setup_preserves_legacy_production_env
 
 echo "---"
 echo "Passed: $PASS  Failed: $FAIL"

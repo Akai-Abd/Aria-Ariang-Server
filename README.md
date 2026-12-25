@@ -204,35 +204,49 @@ All HTTP requests on port `80` redirect permanently (`301`) to HTTPS on port `44
 > [!TIP]
 > First time deploying? See the full step-by-step **[Deployment Guide](DEPLOYMENT.md)** (and note the Cloudflare Origin CA + mTLS notes below).
 
-### Option 1: Automated Fresh VPS Deploy
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | bash
-```
-
-> [!IMPORTANT]
-> After `deploy.sh` completes, install your TLS + `certs/authenticated_origin_pull_ca.pem` files (see [Step 2 — Set Up TLS Certificates & Origin Auth](#step-2--set-up-tls-certificates--origin-auth)), then restart `nginx-proxy`. You can pass `DOMAIN=yourdomain.com` to `deploy.sh` to automatically rewrite `DOMAIN` in `.env` and `server_name` in `aria2-nginx.conf` (otherwise update `aria2-nginx.conf` manually). On production hosts with a local `docker-compose.override.yml`, deploy with `docker compose -f docker-compose.yml`.
-
-### Option 2: Manual Setup with `setup.sh`
+### Option 1: One-Time Local Setup (`http://localhost` — No Domain / No SSL Needed)
 
 ```bash
 # 1. Clone the repository
 git clone https://github.com/Akai-Abd/Aria-Ariang-Server.git
 cd Aria-Ariang-Server
 
-# 2. Initialize directories, .env (with random secrets), aria2.conf, FileBrowser Quantum config, and permissions
+# 2. Run one-time setup (generates .env secrets, PUID/PGID, aria2.conf, FileBrowser config & local HTTP Nginx)
 chmod +x setup.sh check.sh deploy.sh
-./setup.sh
+./setup.sh --local
 
-# 3. Configure certificates & Nginx server_name (see below), then launch
+# 3. Start all 6 containers
 docker compose -f docker-compose.yml pull
 docker compose -f docker-compose.yml up -d --remove-orphans
 
-# 4. Verify deployment health
+# 4. Verify containers and localhost routes
 bash check.sh
 ```
 
-Passing `-f docker-compose.yml` ensures pre-built Docker Hub images are pulled even if a local `docker-compose.override.yml` exists.
+Open in your browser (no certificate warning, no Cloudflare needed):
+
+| App | Local URL | Login |
+| :--- | :--- | :--- |
+| **AriaNg** (Downloader) | `http://localhost/` | Paste `RPC_SECRET` in Settings → RPC (`HTTP`, port `80`, path `jsonrpc`) |
+| **Nexly Live Dashboard** | `http://localhost/live/` | No login locally (optional `DASHBOARD_USER`/`DASHBOARD_PASS`) |
+| **FileBrowser Quantum** | `http://localhost/download/` | `FB_USER` / `FB_PASS` from `.env` |
+| **Portainer** (Docker UI) | `http://localhost/portainer/` | Create admin account on first visit |
+| **Rclone Web GUI** | `http://rclone.localhost/` (`/rclone/` redirects here) | `RCLONE_USER` / `RCLONE_PASS` from `.env` |
+
+> [!WARNING]
+> **Do NOT run `cp .env.example .env` after `./setup.sh`.** Doing so overwrites the auto-generated random secrets and `PUID`/`PGID` (causing mismatch with `aria2/aria2.conf` and `filebrowser-data/config.yaml`). View your generated credentials anytime with:
+> ```bash
+> grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)=' .env
+> ```
+
+### Option 2: Automated Fresh VPS Deploy
+
+```bash
+DOMAIN=yourdomain.com curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | DOMAIN=yourdomain.com bash
+```
+
+> [!IMPORTANT]
+> Running `./setup.sh` interactively prompts for mode (`1` Local HTTP `[default]`, `2` VPS Cloudflare, `3` VPS Direct). You can also run non-interactively with `./setup.sh --local`, `./setup.sh --cloudflare --domain yourdomain.com`, or `./setup.sh --direct --domain yourdomain.com`. `setup.sh` writes `NGINX_CONF` to `.env` (using `aria2-nginx.local.conf` or git-ignored `aria2-nginx.active.conf`) and leaves the tracked `aria2-nginx.conf` untouched so future `git pull` updates never conflict. Passing `-f docker-compose.yml` ensures pre-built Docker Hub images are pulled even if a local `docker-compose.override.yml` exists.
 
 ---
 
@@ -248,10 +262,9 @@ Multi-arch (`linux/amd64`, `linux/arm64`) images are built and published automat
 
 ### Step 1 — Configure `.env`
 
-Running `./setup.sh` copies `.env.example` → `.env` and automatically generates random secrets (`openssl rand -hex 16`) for `RPC_SECRET`, `RCLONE_PASS`, and `FB_PASS`. You can also copy it manually:
+Running `./setup.sh` copies `.env.example` → `.env` and automatically generates random secrets (`openssl rand -hex 16`) for `RPC_SECRET`, `RCLONE_PASS`, and `FB_PASS`. Only edit `.env` to change optional settings (do **not** run `cp .env.example .env` after `./setup.sh`):
 
 ```bash
-cp .env.example .env
 nano .env
 ```
 
@@ -264,7 +277,8 @@ FB_PASS=your_secure_password
 TZ=Asia/Kolkata
 PUID=1001
 PGID=1001
-DOMAIN=your.domain.com
+DOMAIN=localhost
+NGINX_CONF=./aria2-nginx.local.conf
 
 # Optional: Rclone memory/concurrency tuning (defaults are safe for 1-2 GB RAM VPS)
 # RCLONE_DRIVE_CHUNK_SIZE=32M
@@ -289,18 +303,19 @@ DOMAIN=your.domain.com
 > [!WARNING]
 > `setup.sh` refuses to continue if `RPC_SECRET`, `RCLONE_PASS`, or `FB_PASS` are empty or left as `changeme`. FileBrowser Quantum is seeded with `minLength: 10`, `signup: false`, and your admin credentials in `filebrowser-data/config.yaml`.
 
-### Step 2 — Set Up TLS Certificates & Origin Auth
+### Step 2 — Set Up TLS Certificates & Origin Auth (VPS Only)
 
-Update `server_name` in `aria2-nginx.conf` to match both `<domain>` and `rclone.<domain>`, then place your TLS files under `certs/`:
+Skip this step for `--local` mode. For VPS deployments, `setup.sh` automatically renders a git-ignored `aria2-nginx.active.conf` for your domain and sets `NGINX_CONF=./aria2-nginx.active.conf` in `.env`:
 
-- **Recommended (Cloudflare proxied — matches default `aria2-nginx.conf`):**
-  1. Generate a **wildcard Cloudflare Origin CA** certificate (`<domain>` and `*.<domain>`) and save to `certs/aria2.pem` and `certs/aria2.key` (`chmod 600 certs/aria2.key`).
-  2. Download Cloudflare's **Authenticated Origin Pulls** CA certificate to `certs/authenticated_origin_pull_ca.pem` and enable **Authenticated Origin Pulls** in Cloudflare SSL/TLS → Origin Server.
-  3. Create a **Cloudflare Access** application protecting both `<domain>` and `rclone.<domain>`, plus a Bypass policy for `/jsonrpc` (which enforces Aria2's `RPC_SECRET`).
+- **Recommended (Cloudflare proxied):**
+  1. Run `./setup.sh --cloudflare --domain yourdomain.com` (automatically fetches `certs/authenticated_origin_pull_ca.pem` and configures `yourdomain.com` + `rclone.yourdomain.com`).
+  2. Generate a **wildcard Cloudflare Origin CA** certificate (`yourdomain.com` and `*.yourdomain.com`) and save to `certs/aria2.pem` and `certs/aria2.key` (`chmod 600 certs/aria2.key`).
+  3. Enable **Authenticated Origin Pulls** in Cloudflare SSL/TLS → Origin Server.
+  4. Create a **Cloudflare Access** application protecting both `yourdomain.com` and `rclone.yourdomain.com`, plus a Bypass policy for `/jsonrpc` (which enforces Aria2's `RPC_SECRET`).
 - **Without Cloudflare (direct access):**
-  1. Use Let's Encrypt / self-signed certificates in `certs/aria2.pem` and `certs/aria2.key` (or mount Certbot certs).
-  2. Remove/comment `ssl_client_certificate` and `ssl_verify_client on;` in `aria2-nginx.conf`.
-  3. Re-enable `auth_basic` / `auth_basic_user_file /etc/nginx/.htpasswd;` in `aria2-nginx.conf`, uncomment the `./.htpasswd:/etc/nginx/.htpasswd:ro` mount in `docker-compose.yml`, and re-run `./setup.sh` to generate `.htpasswd` (or set `DASHBOARD_USER`/`DASHBOARD_PASS` in `.env` for app-level Basic Auth on `/live/`).
+  1. Run `./setup.sh --direct --domain yourdomain.com` (disables Cloudflare mTLS and generates a SAN self-signed cert in `certs/`).
+  2. Replace `certs/aria2.pem` and `certs/aria2.key` with Let's Encrypt certificates (or mount Certbot certs).
+  3. Re-enable `auth_basic` / `auth_basic_user_file /etc/nginx/.htpasswd;` in `aria2-nginx.active.conf`, uncomment the `./.htpasswd:/etc/nginx/.htpasswd:ro` mount in `docker-compose.yml`, and re-run `./setup.sh` to generate `.htpasswd` (or set `DASHBOARD_USER`/`DASHBOARD_PASS` in `.env` for app-level Basic Auth on `/live/`).
 
 ### Step 3 — Start & Verify
 
@@ -315,10 +330,12 @@ bash check.sh
 
 ### First-Time AriaNg Setup (Connect to RPC)
 
-When opening `https://your.domain.com/` for the first time, AriaNg shows **Disconnected** until you configure the RPC token:
+When opening AriaNg for the first time, it shows **Disconnected** until you configure the RPC token:
 
 1. Open **AriaNg Settings → RPC**.
-2. Set **Aria2 RPC Alias** (optional), **Protocol** to `WebSocket (wss)` (or `HTTPS`), **Port** to `443`, and **RPC Path** to `jsonrpc`.
+2. Set **Aria2 RPC Alias** (optional), **RPC Path** to `jsonrpc`, and:
+   - **Local HTTP (`http://localhost/`):** **Aria2 RPC Address** = `localhost`, **Protocol** = `HTTP` (or `WebSocket (ws)`), **Port** = `80`.
+   - **VPS HTTPS (`https://your.domain.com/`):** **Aria2 RPC Address** = `your.domain.com`, **Protocol** = `WebSocket (wss)` (or `HTTPS`), **Port** = `443`.
 3. Paste `RPC_SECRET` from your `.env` into **Aria2 RPC Secret Token** and reload.
 
 ### Updating
@@ -474,7 +491,9 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 | `.env` | No | Yes | Credentials, `PUID`/`PGID`, `TZ`, `DOMAIN`, Rclone & backup tuning |
 | `.env.example` | Yes | No | Environment variable template |
 | `docker-compose.yml` | Yes | No | 6-service orchestration, memory limits, logging & healthchecks |
-| `aria2-nginx.conf` | Yes | No | Reverse proxy, TLS 1.2/1.3, mTLS, security headers & subpath routing |
+| `aria2-nginx.conf` | Yes | No | Production Cloudflare HTTPS + mTLS reverse proxy template (also legacy default when `NGINX_CONF` is unset) |
+| `aria2-nginx.local.conf` | Yes | No | Local HTTP reverse proxy (`http://localhost` + `http://rclone.localhost`, zero TLS/mTLS) |
+| `aria2-nginx.active.conf` | No | No | Generated domain-specific Nginx config created by `setup.sh --cloudflare` / `--direct` |
 | `aria2/aria2.conf` | No | Yes | Live Aria2 config (seeded from `aria2/aria2.conf.example` by `setup.sh`) |
 | `aria2/script.conf` | Yes | No | Active cleanup settings for `delete.sh`, `clean.sh`, and `upload.sh` (`.torrent` cleanup) |
 | `aria2/history.jsonl` | No | No | Transfer history ledger (JSONL, rotated at 1 MB; seeded by `setup.sh`) |
@@ -578,7 +597,9 @@ docker exec aria2-pro /config/script/restore.sh 20261222 --dry-run
 <details>
 <summary><b>Common Issues & Fixes</b></summary>
 
-- **AriaNg shows "Disconnected":** Open AriaNg **Settings → RPC**, set Protocol to `wss` (port `443`, path `jsonrpc`), and enter `RPC_SECRET` from `.env`.
+- **Pages don't open on `localhost` (`/`, `/live/`, `/download/`, `/portainer/`, `/rclone/`):** Run `./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy`, then run `bash check.sh`. Use `/portainer/` (note the `r`). If your browser previously cached a `301` redirect to `https://localhost`, clear site data for `localhost` or test in an incognito window. For Rclone GUI, open `http://rclone.localhost/` (add `127.0.0.1 rclone.localhost` to `/etc/hosts` if it doesn't resolve).
+- **AriaNg shows "Disconnected":** Open AriaNg **Settings → RPC**, set Protocol to `HTTP`/`ws` (port `80`) on local installs or `wss`/`HTTPS` (port `443`) on VPS installs, path `jsonrpc`, and enter `RPC_SECRET` from `.env`.
+- **Secrets mismatch after setup:** Do **not** run `cp .env.example .env` after `./setup.sh`. If `setup.sh` or `check.sh` warns that `RPC_SECRET` doesn't match `aria2/aria2.conf`, sync `rpc-secret=` in `aria2/aria2.conf` with `.env` and restart `aria2-pro`.
 - **HTTP 400 "No required SSL certificate was sent":** Expected when hitting the origin IP directly while Cloudflare Authenticated Origin Pulls (`ssl_verify_client on`) is enabled. Access via your Cloudflare-proxied domain.
 - **Cloudflare 522 / 526:** Confirm SSL/TLS mode is **Full (strict)**, `certs/aria2.pem` + `certs/aria2.key` match your domain, DNS `A` record points to the VPS, and ports `80`/`443` are open in both cloud VCN/security group and `iptables`.
 - **`errorCode=16: Permission denied` in Aria2:** Run `sudo chown -R "$(id -u):$(id -g)" downloads script aria2 rclone && chmod 750 downloads aria2 rclone && chmod 755 script`.
@@ -679,7 +700,8 @@ Aria-Ariang-Server/
 ├── test/
 │   └── scripts.test.sh             # Shell script smoke test suite
 ├── .env.example                    # Environment configuration template
-├── aria2-nginx.conf                # Nginx reverse proxy, subdomain routing & mTLS config
+├── aria2-nginx.conf                # Production Cloudflare HTTPS + mTLS Nginx template (legacy default)
+├── aria2-nginx.local.conf          # Local HTTP Nginx config (localhost + rclone.localhost)
 ├── check.sh                        # CLI system health dashboard
 ├── cloud-destinations.example.json # Multi-cloud target list template
 ├── deploy.sh                       # Automated fresh VPS deploy script
