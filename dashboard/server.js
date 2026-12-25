@@ -374,6 +374,14 @@ async function checkServiceHealth() {
     return cachedHealth;
 }
 
+function computeTaskProgress(completedLength, totalLength) {
+    const total = Number(totalLength);
+    if (!Number.isFinite(total) || total <= 0) return -1;
+    const completed = Number(completedLength);
+    if (!Number.isFinite(completed) || completed <= 0) return 0;
+    return Math.min(100, (completed / total) * 100);
+}
+
 async function fetchStats() {
     const stats = {
         timestamp: Date.now(),
@@ -403,8 +411,9 @@ async function fetchStats() {
             if (!name || name === '') name = task.gid;
 
             stats.activeTransfers.downloads.push({
+                gid: task.gid,
                 name: name,
-                progress: (parseInt(task.completedLength) / parseInt(task.totalLength)) * 100 || 0,
+                progress: computeTaskProgress(task.completedLength, task.totalLength),
                 speed: parseInt(task.downloadSpeed) || 0,
                 size: formatSizeMb(task.totalLength)
             });
@@ -1176,7 +1185,7 @@ function normalizeAria2Task(task) {
         status: task.status || 'unknown',
         totalLength: total,
         completedLength: completed,
-        progress: total > 0 ? Math.min(100, (completed / total) * 100) : 0,
+        progress: computeTaskProgress(completed, total),
         size: formatSizeMb(total),
         downloadSpeed: Number(task.downloadSpeed) || 0,
         uploadSpeed: Number(task.uploadSpeed) || 0,
@@ -1346,4 +1355,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, formatSizeMb, atomicWriteFile, validateRcloneConfig, filterDeadTrackers, computeTrackerHealth, isHttpHealthy, computeNextLogStart };
+module.exports = { app, fetchStats, computeTaskProgress, formatSizeMb, atomicWriteFile, validateRcloneConfig, filterDeadTrackers, computeTrackerHealth, isHttpHealthy, computeNextLogStart };

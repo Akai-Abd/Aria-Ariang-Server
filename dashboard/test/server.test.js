@@ -377,7 +377,12 @@ test('ops routes support queue, quota, history, tasks, and maintenance safely', 
             ariaCalls.push(payload.method);
             res.writeHead(200, { 'Content-Type': 'application/json' });
             if (payload.method === 'aria2.tellActive') {
-                return res.end(JSON.stringify({ result: [{ gid: 'g1', status: 'active', totalLength: '100', completedLength: '50', downloadSpeed: '10', uploadSpeed: '0', files: [{ path: '/downloads/active.mkv' }] }] }));
+                return res.end(JSON.stringify({
+                    result: [
+                        { gid: 'g1', status: 'active', totalLength: '100', completedLength: '50', downloadSpeed: '10', uploadSpeed: '0', files: [{ path: '/downloads/active.mkv' }] },
+                        { gid: 'g-meta', status: 'active', totalLength: '0', completedLength: '0', downloadSpeed: '0', uploadSpeed: '0', files: [] }
+                    ]
+                }));
             }
             if (payload.method === 'aria2.tellWaiting') {
                 return res.end(JSON.stringify({ result: [] }));
@@ -456,10 +461,25 @@ test('ops routes support queue, quota, history, tasks, and maintenance safely', 
         assert.equal(histRes.data.totals.allTimeBytes, 2048);
         assert.equal(histRes.data.byRemote['gdrive:media'].successRate, 100);
 
-        // 4. Task list + addUri validation + pause action
+        // 4. Task list + addUri validation + pause action + indeterminate progress (-1) and gid
+        assert.equal(mod.computeTaskProgress('0', '0'), -1);
+        assert.equal(mod.computeTaskProgress(undefined, undefined), -1);
+        assert.equal(mod.computeTaskProgress('abc', 'bad'), -1);
+        assert.equal(mod.computeTaskProgress('150', '100'), 100);
+
         const tasksRes = await requestJson(server, 'GET', '/api/tasks');
         assert.equal(tasksRes.status, 200);
         assert.equal(tasksRes.data.active[0].gid, 'g1');
+        assert.equal(tasksRes.data.active[0].progress, 50);
+        assert.equal(tasksRes.data.active[1].gid, 'g-meta');
+        assert.equal(tasksRes.data.active[1].progress, -1);
+
+        const stats = await mod.fetchStats();
+        assert.equal(stats.activeTransfers.downloads.length, 2);
+        assert.equal(stats.activeTransfers.downloads[0].gid, 'g1');
+        assert.equal(stats.activeTransfers.downloads[0].progress, 50);
+        assert.equal(stats.activeTransfers.downloads[1].gid, 'g-meta');
+        assert.equal(stats.activeTransfers.downloads[1].progress, -1);
         const badUri = await requestJson(server, 'POST', '/api/tasks/add', { uri: 'javascript:alert(1)' });
         assert.equal(badUri.status, 400);
         const addRes = await requestJson(server, 'POST', '/api/tasks/add', { uri: 'magnet:?xt=urn:btih:12345' });
