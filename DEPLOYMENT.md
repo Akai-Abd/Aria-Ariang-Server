@@ -15,6 +15,11 @@
 - [Uninstall Completely](#uninstall)
 - [What's Running After Deployment](#running-services)
 
+**Which path should I pick?**
+- **Just testing on my laptop/PC (Windows, macOS, Linux)?** → Go to **[Part A](#part-a-local)**.
+- **Running 24/7 on a VPS with a domain on Cloudflare?** → Go to **[Part B](#part-b-vps-cloudflare)**.
+- **Running on a VPS with your own domain, *without* Cloudflare?** → Go to **[Part C](#part-c-vps-direct)**.
+
 > [!IMPORTANT]
 > [setup.sh](setup.sh) supports three deployment modes (`--local`, `--cloudflare`, and `--direct`) and sets `NGINX_CONF` in `.env` automatically without modifying the tracked [aria2-nginx.conf](aria2-nginx.conf). Local installs use [aria2-nginx.local.conf](aria2-nginx.local.conf) (plain `http://localhost` + `http://rclone.localhost`, zero TLS/mTLS errors). VPS installs render a git-ignored `aria2-nginx.active.conf` for your domain. Existing production setups with no `NGINX_CONF` keep using `aria2-nginx.conf` unchanged.
 
@@ -32,7 +37,7 @@
   newgrp docker
   ```
 - **Windows:** install **Docker Desktop** (enable WSL2 backend) + **Ubuntu** from Microsoft Store, then run all commands below inside the **Ubuntu (WSL2)** terminal.
-- **macOS:** install **Docker Desktop** and make sure `git` and `openssl` are available. *(Replace `sed -i` with `sed -i ''` in Step 4 on macOS.)*
+- **macOS:** install **Docker Desktop** and make sure `git` and `openssl` are available.
 
 Make sure nothing else is using ports `80` or `443`.
 
@@ -61,7 +66,17 @@ This automatically:
 > ```bash
 > grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)=' .env
 > ```
-> *(Optional)* Edit `.env` (`nano .env`) only if you want to change `TZ` (e.g. `TZ=UTC` or `TZ=America/New_York`).
+> Example output *(your values will be unique random hex strings)*:
+> ```env
+> RPC_SECRET=a1b2c3d4e5f6...
+> RCLONE_USER=admin
+> RCLONE_PASS=9f8e7d6c5b4a...
+> FB_USER=admin
+> FB_PASS=3c2b1a0f9e8d...
+> DOMAIN=localhost
+> NGINX_CONF=./aria2-nginx.local.conf
+> ```
+> *(Optional)* Edit `.env` (`nano .env`) only if you want to change `TZ` (for example, `TZ=UTC` or `TZ=America/New_York`).
 
 ### Step 4 — Start all services & verify
 ```bash
@@ -75,6 +90,18 @@ bash check.sh
 ```
 All 6 containers (`aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `nexly-dashboard`) should show **Up** (`healthy` where a healthcheck exists), and Section 6 (`WEB ACCESS & NGINX MODE`) should report **Local HTTP** with HTTP `200`/`302` for all 5 routes.
 
+Example `docker compose -f docker-compose.yml ps` output:
+```text
+NAME              IMAGE                                                STATUS
+aria2-pro         baba2580/aria2-pro:latest                            Up 2 minutes (healthy)
+filebrowser       ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable-slim   Up 2 minutes (healthy)
+nexly-dashboard   baba2580/nexly-dashboard:latest                      Up 2 minutes (healthy)
+nginx-proxy       nginx:alpine                                         Up 2 minutes (healthy)
+portainer         portainer/portainer-ce:lts                           Up 2 minutes
+rclone            rclone/rclone:1.76.1                                 Up 2 minutes (healthy)
+```
+*(It is normal that `portainer` shows `Up` without `(healthy)` — the distroless image has no `/bin/sh`.)*
+
 ### Step 5 — Open the apps in your browser
 Use **`http://`** (no certificate warning!):
 
@@ -86,18 +113,23 @@ Use **`http://`** (no certificate warning!):
 | **Portainer** (Docker UI) | `http://localhost/portainer/` | Create admin account + one-time [`setup_token`](#portainer-setup-token) on first visit *(note spelling: `/portainer/`)* |
 | **Rclone Web GUI** | `http://rclone.localhost/` | `RCLONE_USER` / `RCLONE_PASS` from `.env` |
 
-*(`http://localhost/rclone/` automatically redirects to `http://rclone.localhost/login?url=http%3A%2F%2Frclone.localhost%2Frclone-api`. If `rclone.localhost` does not resolve on your computer, add `127.0.0.1 rclone.localhost` to `/etc/hosts` — or `C:\Windows\System32\drivers\etc\hosts` on Windows.)*
+*(`http://localhost/rclone/` automatically redirects to `http://rclone.localhost/login?url=http%3A%2F%2Frclone.localhost%2Frclone-api`. If `rclone.localhost` does not resolve on your computer, add this line to your hosts file:)*
+```text
+127.0.0.1 rclone.localhost
+```
+- **Linux / macOS:** `echo "127.0.0.1 rclone.localhost" | sudo tee -a /etc/hosts`
+- **Windows:** open Notepad as Administrator → open `C:\Windows\System32\drivers\etc\hosts` → append `127.0.0.1 rclone.localhost` → save.
 
 ### Step 6 — Connect AriaNg to Aria2 (1-time)
 1. Open `http://localhost/`.
 2. Go to **AriaNg Settings → RPC**.
-3. Set:
+3. Fill in these exact values *(local example)*:
    - **Aria2 RPC Address:** `localhost`
    - **Protocol:** `HTTP` (or `WebSocket (ws)`)
    - **Port:** `80`
    - **RPC Path:** `jsonrpc`
-   - **Aria2 RPC Secret Token:** paste `RPC_SECRET` from `.env`
-4. Reload the page — Aria2 Status should turn **Connected**.
+   - **Aria2 RPC Secret Token:** paste the `RPC_SECRET` value from `.env` (for example, `a1b2c3d4e5f6...` — without quotes or `RPC_SECRET=`)
+4. Reload the page — **Aria2 Status** should turn **Connected** (green).
 
 ---
 
@@ -110,9 +142,15 @@ Use **`http://`** (no certificate warning!):
 - SSH access to your VPS
 
 ### Step 1 — Set up Cloudflare DNS & SSL mode
+> *Examples below use `example.com` and `203.0.113.10` — replace them with **your** real domain and VPS IP.*
+
 1. In Cloudflare **DNS → Records**, add two **A records** pointing to your VPS public IP, both with **Proxy status = Proxied (orange cloud)**:
-   - `yourdomain.com` → `YOUR_VPS_IP`
-   - `rclone.yourdomain.com` → `YOUR_VPS_IP`
+
+   | Type | Name | Content (IPv4) | Proxy status |
+   | :--- | :--- | :--- | :--- |
+   | `A` | `@` (`example.com`) | `203.0.113.10` | Proxied (orange cloud) |
+   | `A` | `rclone` (`rclone.example.com`) | `203.0.113.10` | Proxied (orange cloud) |
+
 2. Go to **SSL/TLS → Overview** and set encryption mode to **Full (strict)**.
 
 ### Step 2 — Open firewall ports on your VPS provider
@@ -122,7 +160,8 @@ Use **`http://`** (no certificate warning!):
 ### Step 3 — Run the automated installer on your VPS
 SSH into your server and run [deploy.sh](deploy.sh) with your domain (no `https://`, no trailing slash):
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | DOMAIN=yourdomain.com bash
+# Replace example.com with your domain
+curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | DOMAIN=example.com bash
 cd ~/Aria-Ariang-Server
 ```
 This installs system packages (`git`, `curl`, `jq`, `apache2-utils`, `iptables-persistent`), opens OS firewall ports `80`/`443`, installs Docker, clones the repo, runs `./setup.sh --mode cloudflare --domain yourdomain.com` (generating git-ignored `aria2-nginx.active.conf` and fetching `certs/authenticated_origin_pull_ca.pem`), pulls Docker Hub images, and starts the stack.
@@ -186,14 +225,14 @@ docker compose -f docker-compose.yml ps
 
 #### Service URLs
 
-| Service | URL | Authentication |
+| Service | URL *(example: `example.com`)* | Authentication |
 | :--- | :--- | :--- |
-| **AriaNg** | `https://yourdomain.com/` | Cloudflare Access + `RPC_SECRET` in Settings → RPC |
-| **Aria2 RPC** | `https://yourdomain.com/jsonrpc` | Access Bypass + `RPC_SECRET` |
-| **Nexly Live Dashboard** | `https://yourdomain.com/live/` | Cloudflare Access |
-| **FileBrowser Quantum** | `https://yourdomain.com/download/` | Cloudflare Access + `FB_USER` / `FB_PASS` |
-| **Portainer** | `https://yourdomain.com/portainer/` | Cloudflare Access + initial admin setup ([`setup_token`](#portainer-setup-token)) |
-| **Rclone Web GUI** | `https://rclone.yourdomain.com/` (`/rclone/` redirects here) | Cloudflare Access + `RCLONE_USER` / `RCLONE_PASS` |
+| **AriaNg** | `https://example.com/` | Cloudflare Access + `RPC_SECRET` in Settings → RPC (`HTTPS`/`wss`, port `443`, path `jsonrpc`) |
+| **Aria2 RPC** | `https://example.com/jsonrpc` | Access Bypass + `RPC_SECRET` |
+| **Nexly Live Dashboard** | `https://example.com/live/` | Cloudflare Access |
+| **FileBrowser Quantum** | `https://example.com/download/` | Cloudflare Access + `FB_USER` / `FB_PASS` |
+| **Portainer** | `https://example.com/portainer/` | Cloudflare Access + initial admin setup ([`setup_token`](#portainer-setup-token)) |
+| **Rclone Web GUI** | `https://rclone.example.com/` (`/rclone/` redirects here) | Cloudflare Access + `RCLONE_USER` / `RCLONE_PASS` |
 
 ---
 
@@ -209,14 +248,33 @@ If you want to connect directly to your domain (no Cloudflare proxy):
    This renders git-ignored `aria2-nginx.active.conf` with Cloudflare mTLS commented out and generates a SAN self-signed cert in `certs/`.
 2. **Turn on HTTP Basic Auth** so your server is password-protected (required on a public IP):
    - Edit `aria2-nginx.active.conf` (`nano aria2-nginx.active.conf`).
-   - Inside **both** `listen 443 ssl;` `server { ... }` blocks, add:
+   - Inside **both** `listen 443 ssl;` `server { ... }` blocks, add `auth_basic`, and disable it only on `/jsonrpc` and `/rclone-api/` (example):
      ```nginx
-     auth_basic "Restricted";
-     auth_basic_user_file /etc/nginx/.htpasswd;
-     ```
-   - Inside `location ^~ /jsonrpc {` **and** `location ^~ /rclone-api/ {`, add:
-     ```nginx
-     auth_basic off;
+     server {
+         listen 443 ssl;
+         server_name example.com;
+
+         auth_basic "Restricted";
+         auth_basic_user_file /etc/nginx/.htpasswd;
+
+         location ^~ /jsonrpc {
+             auth_basic off;
+             # ...existing proxy settings...
+         }
+     }
+
+     server {
+         listen 443 ssl;
+         server_name rclone.example.com;
+
+         auth_basic "Restricted";
+         auth_basic_user_file /etc/nginx/.htpasswd;
+
+         location ^~ /rclone-api/ {
+             auth_basic off;
+             # ...existing proxy settings...
+         }
+     }
      ```
      *(So Aria2 uses `RPC_SECRET` and Rclone API uses `RCLONE_USER`/`RCLONE_PASS` instead of colliding with `.htpasswd`.)*
    - Uncomment `- ./.htpasswd:/etc/nginx/.htpasswd:ro` under `nginx-proxy.volumes` in [docker-compose.yml](docker-compose.yml), then re-run `./setup.sh` to generate `.htpasswd` with `FB_USER` / `FB_PASS` from `.env`.
@@ -242,12 +300,29 @@ rclone config
 
 # 2. Either paste the block from ~/.config/rclone/rclone.conf into:
 #    Nexly Live (/live/) → Cloud drawer → rclone.conf tab
-#    OR copy directly via scp:
-scp ~/.config/rclone/rclone.conf user@YOUR_VPS_IP:~/Aria-Ariang-Server/rclone/
-ssh user@YOUR_VPS_IP "chmod 600 ~/Aria-Ariang-Server/rclone/rclone.conf && cd ~/Aria-Ariang-Server && docker compose -f docker-compose.yml restart rclone dashboard"
+#    OR copy directly via scp (example IP: 203.0.113.10):
+scp ~/.config/rclone/rclone.conf ubuntu@203.0.113.10:~/Aria-Ariang-Server/rclone/
+ssh ubuntu@203.0.113.10 "chmod 600 ~/Aria-Ariang-Server/rclone/rclone.conf && cd ~/Aria-Ariang-Server && docker compose -f docker-compose.yml restart rclone dashboard"
 ```
 
-Then add and enable destinations in the **Nexly Live Cloud drawer** (or edit `cloud-destinations.json`). Completed downloads are uploaded automatically and deleted locally **only** after every enabled destination succeeds.
+Then add and enable destinations in the **Nexly Live Cloud drawer** (or edit `cloud-destinations.json` directly). Example `cloud-destinations.json`:
+```json
+{
+  "destinations": [
+    {
+      "id": "gdrive-main",
+      "name": "Google Drive (Main)",
+      "remote": "gdrive",
+      "path": "Aria2Downloads",
+      "enabled": true,
+      "icon": "📁"
+    }
+  ]
+}
+```
+*(The `"remote"` value must match the section name in `rclone/rclone.conf`, e.g., `[gdrive]` → `"gdrive"`.)*
+
+Completed downloads are uploaded automatically and deleted locally **only** after every enabled destination succeeds.
 
 ---
 
@@ -287,29 +362,54 @@ Starting with Portainer CE `lts` (`2.39.4+` / `2.43+`), fresh instances require 
   1. Open **Docker Desktop → Containers**.
   2. Click the `portainer` container (image `portainer/portainer-ce:lts`).
   3. Open the **Logs** tab and press `Ctrl+F` / `Cmd+F` to search for `setup_token`.
-  4. Copy the value after `setup_token=` and paste it into the Portainer setup screen.
+  4. Copy **only the value after `setup_token=`** and paste it into the Portainer setup screen.
+     Example log line:
+     ```text
+     level=info msg="starting Portainer" version=2.43.0
+     level=info msg="setup token generated" setup_token=EXAMPLE_TOKEN_VALUE_NOT_REAL
+     ```
+     Paste `EXAMPLE_TOKEN_VALUE_NOT_REAL` (not the whole log line and not `setup_token=`).
 - **Terminal (find container name if unsure):**
   ```bash
-  # Docker
-  docker ps --format "{{.Names}}\t{{.Image}}" | grep -i portainer
-  docker logs <container> 2>&1 | grep setup_token
+  # 1. Find the container name
+  docker ps --format "table {{.Names}}\t{{.Image}}" | grep -i portainer
+  ```
+  Example output:
+  ```text
+  NAMES       IMAGE
+  portainer   portainer/portainer-ce:lts
+  ```
+  ```bash
+  # 2. Print the setup_token line using the name from the NAMES column
+  # Docker (Linux / macOS / WSL2)
+  docker logs portainer 2>&1 | grep setup_token
 
   # Windows PowerShell
   docker logs portainer 2>&1 | Select-String setup_token
 
   # Podman
-  podman ps --format "{{.Names}}\t{{.Image}}" | grep -i portainer
-  podman logs <container> 2>&1 | grep setup_token
+  podman ps --format "table {{.Names}}\t{{.Image}}" | grep -i portainer
+  podman logs portainer 2>&1 | grep setup_token
 
   # Kubernetes
   kubectl get pods -A | grep -i portainer
   kubectl logs <pod_name> -n <namespace> | grep setup_token
   ```
 - **No token showing?** Restart the `portainer` container (`docker restart portainer` or click **Restart** in Docker Desktop) and check the logs again.
-- **Optional startup overrides** (only if you want to skip or customize the token in `docker-compose.yml` under `portainer.command` / `environment`):
-  - Disable token check: `--no-setup-token` or env `PORTAINER_NO_SETUP_TOKEN=1`
-  - Set your own token: `--setup-token <value>`
-  - Pre-set admin password (skips token): `--admin-password <password>` or `--admin-password-file <path>`
+- **Optional startup overrides** (only if you want to skip or customize the token in `docker-compose.yml` under `services.portainer`):
+  ```yaml
+  portainer:
+    image: portainer/portainer-ce:lts
+    container_name: portainer
+    # Option A: disable setup token completely (only on trusted/local networks)
+    command: -H unix:///var/run/docker.sock -b /portainer/ --no-setup-token
+    # Option B: or set your own fixed token
+    # command: -H unix:///var/run/docker.sock -b /portainer/ --setup-token YOUR_CUSTOM_TOKEN
+    # Option C: or disable via environment variable
+    # environment:
+    #   - PORTAINER_NO_SETUP_TOKEN=1
+  ```
+  *(You can also pass `--admin-password <password>` or `--admin-password-file <path>` to pre-set the admin password and skip the token.)*
 
 ---
 
@@ -323,8 +423,12 @@ Starting with Portainer CE `lts` (`2.39.4+` / `2.43+`), fresh instances require 
 # Check container status
 docker compose -f docker-compose.yml ps
 
-# View logs for one service (e.g., nginx-proxy, aria2-pro, rclone, dashboard, filebrowser)
+# View logs for one service (examples: nginx-proxy, aria2-pro, rclone, dashboard, filebrowser, portainer)
 docker compose -f docker-compose.yml logs -f --tail=50 nginx-proxy
+docker compose -f docker-compose.yml logs portainer | grep setup_token
+
+# Restart a single service after changing its config
+docker compose -f docker-compose.yml restart nginx-proxy
 
 # Restart everything
 docker compose -f docker-compose.yml restart
@@ -368,6 +472,12 @@ Everything installed by [setup.sh](setup.sh) and Docker Compose lives inside Doc
    docker ps -a | grep -E 'aria2-pro|nginx-proxy|rclone|filebrowser|portainer|nexly-dashboard' || echo "No containers left"
    docker volume ls | grep portainer_data || echo "No volume left"
    docker network ls | grep aria2-net || echo "No network left"
+   ```
+   Expected output:
+   ```text
+   No containers left
+   No volume left
+   No network left
    ```
 
 ---

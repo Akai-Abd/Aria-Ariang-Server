@@ -80,7 +80,7 @@ Run from `~/Aria-Ariang-Server` on the **Server Terminal**. Always pass `-f dock
 | **Tail Logs (Single Service)** | `docker compose logs -f --tail=50 <service_name>` |
 | **Restart Single Service** | `docker compose -f docker-compose.yml restart <service_name>` |
 
-> **Available Services:** `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `dashboard`
+> **Available Services:** `aria2-pro`, `nginx-proxy`, `rclone`, `filebrowser`, `portainer`, `dashboard` *(container name: `nexly-dashboard`)*
 
 ---
 
@@ -172,6 +172,22 @@ chmod 750 ~/Aria-Ariang-Server/filebrowser-data
 chmod 600 ~/Aria-Ariang-Server/filebrowser-data/config.yaml ~/Aria-Ariang-Server/filebrowser-data/filebrowser.sqlite 2>/dev/null || true
 docker compose -f docker-compose.yml restart filebrowser
 ```
+
+### 6. Portainer CE (`portainer` — distroless, no `/bin/sh`)
+```bash
+# Find container name if renamed
+docker ps --format "table {{.Names}}\t{{.Image}}" | grep -i portainer
+
+# Get first-time setup token (regenerates on restart)
+docker logs portainer 2>&1 | grep setup_token
+# PowerShell example:
+# docker logs portainer 2>&1 | Select-String setup_token
+
+# View live logs or restart
+docker compose -f docker-compose.yml logs -f --tail=50 portainer
+docker compose -f docker-compose.yml restart portainer
+```
+*(In Docker Desktop, open **Containers → `portainer` → Logs** and search `setup_token`. Paste only the value after `setup_token=`. See [DEPLOYMENT.md#portainer-setup-token](DEPLOYMENT.md#portainer-setup-token) for Podman/Kubernetes and `--no-setup-token` overrides.)*
 
 ---
 

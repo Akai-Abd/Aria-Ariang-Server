@@ -874,6 +874,27 @@ docker compose up -d --no-deps --force-recreate dashboard
 | High memory / OOM | Check `free -h`, `swapon --show`, `docker stats --no-stream`. |
 | Dashboard unhealthy | `docker logs nexly-dashboard` (verify `ARIA2_SECRET`, `RCLONE_USER`, `RCLONE_PASS` are set). |
 
+### Quick Troubleshooting Examples
+
+```bash
+# 1. Portainer first-time setup token (Linux / macOS / WSL2)
+docker logs portainer 2>&1 | grep setup_token
+# Example output: ... setup_token=EXAMPLE_TOKEN_VALUE_NOT_REAL
+# Paste ONLY the value after `setup_token=` into the Portainer UI.
+
+# 2. Switch back to local HTTP mode & verify all 5 routes
+./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy && bash check.sh
+
+# 3. Inspect stuck cloud uploads & retry logs
+tail -n 30 aria2/upload.log
+docker compose -f docker-compose.yml logs --tail=50 rclone
+
+# 4. Validate & reload Nginx after editing aria2-nginx.active.conf
+docker exec nginx-proxy nginx -t && docker exec nginx-proxy nginx -s reload
+```
+
+> For the full canonical troubleshooting guide (with Docker Desktop, PowerShell, Podman, and Kubernetes examples), see [DEPLOYMENT.md#part-e-troubleshooting](DEPLOYMENT.md#part-e-troubleshooting).
+
 ---
 
 ## 24. Future Roadmap
@@ -915,4 +936,4 @@ docker compose up -d --no-deps --force-recreate dashboard
 
 ---
 
-> **Last updated**: 2026-12-22 (`v1.4.1`)
+> **Last updated**: 2026-12-25 (`v1.4.1`)

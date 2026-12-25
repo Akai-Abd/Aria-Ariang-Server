@@ -625,10 +625,15 @@ If you manually added `127.0.0.1 rclone.localhost` to `/etc/hosts`, remove that 
 <details>
 <summary><b>Common Issues & Fixes</b></summary>
 
-- **Portainer asks for a "setup token" on first login:** Portainer CE `lts` (`2.39.4+` / `2.43+`) prints a one-time `setup_token=` to container logs on startup (regenerated on restart). In **Docker Desktop**, go to **Containers → `portainer` → Logs** and search `setup_token`; in a terminal run `docker logs portainer 2>&1 | grep setup_token` (PowerShell: `Select-String setup_token`). See **[Deployment Guide — Finding the Portainer Setup Token](DEPLOYMENT.md#portainer-setup-token)** for Podman/Kubernetes steps and optional bypass flags (`--no-setup-token`, `PORTAINER_NO_SETUP_TOKEN=1`).
+- **Portainer asks for a "setup token" on first login:** Portainer CE `lts` (`2.39.4+` / `2.43+`) prints a one-time `setup_token=` to container logs on startup (regenerated on restart).
+  - **Docker Desktop:** **Containers → `portainer` → Logs** → search `setup_token` → paste only the value after `setup_token=` (e.g., for `setup_token=EXAMPLE_TOKEN_VALUE_NOT_REAL`, paste `EXAMPLE_TOKEN_VALUE_NOT_REAL`).
+  - **Terminal:** `docker logs portainer 2>&1 | grep setup_token` (Windows PowerShell: `Select-String setup_token`).
+  - See **[Deployment Guide — Finding the Portainer Setup Token](DEPLOYMENT.md#portainer-setup-token)** for Podman/Kubernetes steps and optional bypass flags (`--no-setup-token`, `PORTAINER_NO_SETUP_TOKEN=1`).
 - **Portainer shows no health status / `docker exec portainer sh` fails:** Expected — `portainer/portainer-ce:lts` is distroless (no `/bin/sh`). Use `docker logs portainer` or visit `/portainer/`.
 - **Pages don't open on `localhost` (`/`, `/live/`, `/download/`, `/portainer/`, `/rclone/`):** Run `./setup.sh --local && docker compose -f docker-compose.yml up -d --force-recreate nginx-proxy`, then run `bash check.sh`. Use `/portainer/` (note the `r`). If your browser previously cached a `301` redirect to `https://localhost`, clear site data for `localhost` or test in an incognito window. For Rclone GUI, open `http://rclone.localhost/` (add `127.0.0.1 rclone.localhost` to `/etc/hosts` if it doesn't resolve).
-- **AriaNg shows "Disconnected":** Open AriaNg **Settings → RPC**, set Protocol to `HTTP`/`ws` (port `80`) on local installs or `wss`/`HTTPS` (port `443`) on VPS installs, path `jsonrpc`, and enter `RPC_SECRET` from `.env`.
+- **AriaNg shows "Disconnected":** Open AriaNg **Settings → RPC**.
+  - **Local example:** Address `localhost`, Protocol `HTTP` (or `ws`), Port `80`, Path `jsonrpc`, Secret `<RPC_SECRET from .env>`.
+  - **VPS example:** Address `example.com`, Protocol `HTTPS` (or `wss`), Port `443`, Path `jsonrpc`, Secret `<RPC_SECRET from .env>`.
 - **Secrets mismatch after setup:** Do **not** run `cp .env.example .env` after `./setup.sh`. If `setup.sh` or `check.sh` warns that `RPC_SECRET` doesn't match `aria2/aria2.conf`, sync `rpc-secret=` in `aria2/aria2.conf` with `.env` and restart `aria2-pro`.
 - **HTTP 400 "No required SSL certificate was sent":** Expected when hitting the origin IP directly while Cloudflare Authenticated Origin Pulls (`ssl_verify_client on`) is enabled. Access via your Cloudflare-proxied domain.
 - **Cloudflare 522 / 526:** Confirm SSL/TLS mode is **Full (strict)**, `certs/aria2.pem` + `certs/aria2.key` match your domain, DNS `A` record points to the VPS, and ports `80`/`443` are open in both cloud VCN/security group and `iptables`.
