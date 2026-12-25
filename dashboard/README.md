@@ -79,6 +79,27 @@ docker run -d \
   baba2580/nexly-dashboard:latest
 ```
 
+### Verify It Works
+
+```bash
+# 1. Check container status
+docker ps --filter "name=nexly-dashboard" --format "table {{.Names}}\t{{.Status}}"
+# Example output:
+# NAMES             STATUS
+# nexly-dashboard   Up 1 minute (healthy)
+
+# 2. Check health endpoint
+curl -fsS http://localhost:3000/api/health
+# Example output:
+# {"status":"ok","uptime":62.4}
+
+# 3. Check logs if startup fails (missing ARIA2_SECRET / RCLONE_USER / RCLONE_PASS exits immediately)
+docker logs --tail=30 nexly-dashboard
+
+# 4. Run unit tests locally (from repository root)
+npm --prefix dashboard test
+```
+
 ---
 
 ## Environment Variables

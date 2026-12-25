@@ -72,6 +72,26 @@ docker run -d \
   baba2580/aria2-pro:latest
 ```
 
+### Verify It Works
+
+```bash
+# 1. Check container status
+docker ps --filter "name=aria2-pro" --format "table {{.Names}}\t{{.Status}}"
+# Example output:
+# NAMES       STATUS
+# aria2-pro   Up 1 minute (healthy)
+
+# 2. Verify JSON-RPC responds with your RPC_SECRET
+curl -fsS http://127.0.0.1:6800/jsonrpc \
+  -d '{"jsonrpc":"2.0","id":"1","method":"aria2.getVersion","params":["token:your_secret_token"]}'
+# Example output:
+# {"id":"1","jsonrpc":"2.0","result":{"enabledFeatures":[...],"version":"1.37.0"}}
+
+# 3. Manually test tracker refresh or backup scripts inside the container
+docker exec aria2-pro /config/script/tracker.sh /config/aria2.conf RPC
+docker exec aria2-pro /config/script/backup.sh
+```
+
 ---
 
 ## Environment Variables

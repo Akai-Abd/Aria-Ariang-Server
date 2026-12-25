@@ -215,6 +215,13 @@ cd Aria-Ariang-Server
 # 2. Run one-time setup (generates .env secrets, PUID/PGID, aria2.conf, FileBrowser config & local HTTP Nginx)
 chmod +x setup.sh check.sh deploy.sh
 ./setup.sh --local
+# Example output:
+#   [1/6] Ensuring directory structure...
+#   [2/6] Fixing Docker bind-mount targets...
+#   [3/6] Configuring Environment & Credentials...
+#   [4/6] Initializing FileBrowser Quantum config...
+#   [5/6] Setting least-privilege directory and file permissions...
+#   [6/6] Pre-flight initialization complete!
 
 # 3. Start all 6 containers
 docker compose -f docker-compose.yml pull
@@ -222,6 +229,12 @@ docker compose -f docker-compose.yml up -d --remove-orphans
 
 # 4. Verify containers and localhost routes
 bash check.sh
+# Example Section 6 output:
+#   AriaNg       http://localhost/           (HTTP 200)
+#   Nexly Live   http://localhost/live/      (HTTP 200)
+#   FileBrowser  http://localhost/download/  (HTTP 200)
+#   Portainer    http://localhost/portainer/ (HTTP 200)
+#   Rclone GUI   http://rclone.localhost/    (HTTP 302)
 ```
 
 Open in your browser (no certificate warning, no Cloudflare needed):
@@ -243,7 +256,8 @@ Open in your browser (no certificate warning, no Cloudflare needed):
 ### Option 2: Automated Fresh VPS Deploy
 
 ```bash
-DOMAIN=yourdomain.com curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | DOMAIN=yourdomain.com bash
+# Replace example.com with your domain
+curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | DOMAIN=example.com bash
 ```
 
 > [!IMPORTANT]
@@ -442,7 +456,7 @@ Completed downloads are uploaded automatically to every enabled destination in `
 
 1. Open `https://your.domain.com/live/`.
 2. Click **`Cloud`** in the header bar to open the slide-over drawer.
-3. Add or paste remotes in the **`rclone.conf`** tab (or via `docker exec -it rclone rclone config`).
+3. Add or paste remotes in the **`rclone.conf`** tab (or via `docker exec -it rclone rclone config --config="/config/rclone/rclone.conf"`).
 4. Switch to **`Add`**, enter a name, select a remote, optionally set a subfolder path, and save.
 5. Under **`Destinations`**, toggle targets `ON`/`OFF`, click **`Test`** to verify access, or delete with inline confirmation.
 
@@ -525,7 +539,7 @@ For providers requiring browser OAuth (Google Drive, OneDrive, Dropbox), run `rc
 > **Key Aria2 defaults (`aria2/aria2.conf.example`):** `max-concurrent-downloads=5`, `split=64`, `max-connection-per-server=32`, `disk-cache=64M`, `bt-force-encryption=true`, `seed-ratio=1.0`, `seed-time=0`, `bt-detach-seed-only=true`, `rpc-max-request-size=50M`. Uncomment ports `6888/tcp` and `6888/udp` in `docker-compose.yml` (and open in your firewall) for inbound BitTorrent/DHT peers.
 
 > [!NOTE]
-> **Manual cleanup & disaster recovery:** `script/clean.sh` is not hooked automatically and can be run via `docker exec aria2-pro /config/script/clean.sh` when needed. Because `script/backup.sh` intentionally excludes secrets, back up `.env`, `rclone/rclone.conf`, `certs/`, and `filebrowser-data/` separately to an encrypted store. `portainer_data` is a named Docker volume (avoid `docker system prune --volumes`).
+> **Manual cleanup & disaster recovery:** `script/clean.sh` is not hooked automatically and can be run via `docker exec aria2-pro /config/script/clean.sh "" 1 "/downloads/<file_or_folder>"` when needed. Because `script/backup.sh` intentionally excludes secrets, back up `.env`, `rclone/rclone.conf`, `certs/`, and `filebrowser-data/` separately to an encrypted store. `portainer_data` is a named Docker volume (avoid `docker system prune --volumes`).
 
 ---
 
@@ -548,10 +562,18 @@ docker compose down
 docker compose restart aria2-pro
 
 # Check container health & status
-docker compose ps
+docker compose -f docker-compose.yml ps
+# Example output:
+# NAME              STATUS
+# aria2-pro         Up 5 minutes (healthy)
+# filebrowser       Up 5 minutes (healthy)
+# nexly-dashboard   Up 5 minutes (healthy)
+# nginx-proxy       Up 5 minutes (healthy)
+# portainer         Up 5 minutes
+# rclone            Up 5 minutes (healthy)
 
-# Follow logs
-docker compose logs -f aria2-pro nexly-dashboard
+# Follow logs (note: Compose service name is `dashboard`, container name is `nexly-dashboard`)
+docker compose -f docker-compose.yml logs -f --tail=50 aria2-pro dashboard
 ```
 </details>
 
@@ -559,18 +581,24 @@ docker compose logs -f aria2-pro nexly-dashboard
 <summary><b>Rclone & Cloud Diagnostics</b></summary>
 
 ```bash
-# List configured remotes
-docker exec rclone rclone listremotes
+# List configured remotes (--config is required because HOME=/tmp inside the container)
+docker exec rclone rclone listremotes --config="/config/rclone/rclone.conf"
+# Example output:
+# gdrive:
+# onedrive:
 
 # Check storage quota
-docker exec rclone rclone about gdrive:
-docker exec rclone rclone about onedrive:
+docker exec rclone rclone about gdrive: --config="/config/rclone/rclone.conf"
+# Example output:
+# Total:   15 GiB
+# Used:    2.41 GiB
+# Free:    12.59 GiB
 
-# Test manual transfer
-docker exec -it rclone rclone copy /downloads/test.txt gdrive:/Uploads -P
+# Test manual transfer with progress
+docker exec -it rclone rclone copy /downloads/test.txt gdrive:/Uploads -P --config="/config/rclone/rclone.conf"
 
 # Interactive remote configuration
-docker exec -it rclone rclone config
+docker exec -it rclone rclone config --config="/config/rclone/rclone.conf"
 ```
 </details>
 
@@ -586,6 +614,10 @@ tail -n 30 aria2/tracker.log aria2/backup.log aria2/upload.log
 
 # List or dry-run restore config snapshots from cloud backup
 docker exec aria2-pro /config/script/restore.sh --list
+# Example output:
+# Available snapshots in gdrive:Aria2Backups:
+#   20261222
+#   20261221
 docker exec aria2-pro /config/script/restore.sh 20261222 --dry-run
 ```
 </details>
@@ -613,6 +645,10 @@ rm -rf Aria-Ariang-Server
 docker ps -a | grep -E 'aria2-pro|nginx-proxy|rclone|filebrowser|portainer|nexly-dashboard' || echo "No containers left"
 docker volume ls | grep portainer_data || echo "No volume left"
 docker network ls | grep aria2-net || echo "No network left"
+# Expected output:
+# No containers left
+# No volume left
+# No network left
 ```
 
 If you manually added `127.0.0.1 rclone.localhost` to `/etc/hosts`, remove that line, and optionally clear browser site data for `localhost` and `rclone.localhost`. See **[Deployment Guide — Uninstall Completely](DEPLOYMENT.md#uninstall)** for details.

@@ -24,12 +24,13 @@ git add -A
 git commit -m "feat: description of changes"
 git push
 
-# === 2. SERVER TERMINAL ===
-ssh ubuntu@YOUR_SERVER_IP
+# === 2. SERVER TERMINAL (example IP: 203.0.113.10) ===
+ssh ubuntu@203.0.113.10
 cd ~/Aria-Ariang-Server
 git pull
 docker compose -f docker-compose.yml pull
 docker compose -f docker-compose.yml up -d --remove-orphans
+# Expected: all 6 containers recreate cleanly and reach `Up (healthy)` (`portainer`: `Up`)
 ```
 
 ### Workflow 2: Server Edits → Sync Back to Local
@@ -113,12 +114,21 @@ docker compose logs -f --tail=50 rclone
 
 # List configured remotes
 docker exec rclone rclone listremotes --config="/config/rclone/rclone.conf"
+# Example output:
+# gdrive:
+# onedrive:
 
 # View active upload queue stats & speed via RC API
 docker exec rclone sh -c 'rclone rc core/stats --rc-addr=http://127.0.0.1:5572 --rc-user="$RCLONE_RC_USER" --rc-pass="$RCLONE_RC_PASS"'
+# Example output (idle):
+# { "bytes": 0, "speed": 0, "transfers": 0 }
 
 # Storage quota by provider
 docker exec rclone rclone about gdrive: --config="/config/rclone/rclone.conf"
+# Example output:
+# Total:   15 GiB
+# Used:    2.41 GiB
+# Free:    12.59 GiB
 docker exec rclone rclone about onedrive: --config="/config/rclone/rclone.conf"
 docker exec rclone rclone about mega: --config="/config/rclone/rclone.conf"
 docker exec rclone rclone about dropbox: --config="/config/rclone/rclone.conf"
@@ -138,24 +148,34 @@ docker exec -it rclone rclone config --config="/config/rclone/rclone.conf"
 ```bash
 # Validate Nginx configuration syntax
 docker exec nginx-proxy nginx -t
+# Example output:
+# nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+# nginx: configuration file /etc/nginx/nginx.conf test is successful
 
 # Reload Nginx without downtime
 docker exec nginx-proxy nginx -s reload
+# Example output:
+# signal process started
 
 # Check Cloudflare Origin CA certificate expiration dates
 openssl x509 -in ~/Aria-Ariang-Server/certs/aria2.pem -noout -dates
+# Example output:
+# notBefore=Jan  4 00:00:00 2026 GMT
+# notAfter=Dec 31 23:59:59 2040 GMT
 
 # Check Authenticated Origin Pulls CA certificate expiration dates
 openssl x509 -in ~/Aria-Ariang-Server/certs/authenticated_origin_pull_ca.pem -noout -dates
 ```
 
-### 4. Nexly Live Dashboard (`nexly-dashboard`)
+### 4. Nexly Live Dashboard (`nexly-dashboard` / service: `dashboard`)
 ```bash
-# Backend logs
-docker compose logs -f --tail=50 dashboard
+# Backend logs (use service name `dashboard`, not container name `nexly-dashboard`)
+docker compose -f docker-compose.yml logs -f --tail=50 dashboard
 
 # Health endpoint check (from inside container)
 docker exec nexly-dashboard wget -qO- http://localhost:3000/api/health
+# Example output:
+# {"status":"ok","uptime":142.3}
 
 # Restart dashboard
 docker compose -f docker-compose.yml restart dashboard
@@ -164,8 +184,10 @@ docker compose -f docker-compose.yml restart dashboard
 ### 5. FileBrowser Quantum (`filebrowser`)
 ```bash
 # Logs & healthcheck
-docker compose logs -f --tail=50 filebrowser
+docker compose -f docker-compose.yml logs -f --tail=50 filebrowser
 docker exec filebrowser curl -fsS http://localhost:80/download/health
+# Example output:
+# {"status":"ok"}
 
 # Repair config permissions & restart
 chmod 750 ~/Aria-Ariang-Server/filebrowser-data
@@ -177,9 +199,13 @@ docker compose -f docker-compose.yml restart filebrowser
 ```bash
 # Find container name if renamed
 docker ps --format "table {{.Names}}\t{{.Image}}" | grep -i portainer
+# Example output:
+# portainer   portainer/portainer-ce:lts
 
 # Get first-time setup token (regenerates on restart)
 docker logs portainer 2>&1 | grep setup_token
+# Example output:
+# level=info msg="setup token generated" setup_token=EXAMPLE_TOKEN_VALUE_NOT_REAL
 # PowerShell example:
 # docker logs portainer 2>&1 | Select-String setup_token
 
@@ -242,7 +268,12 @@ free -h
 ```bash
 # Check listening ports (only 80 and 443 should be publicly exposed)
 sudo ss -tulpn | grep -E '80|443|6800|5572|5580|3000'
+# Example output:
+# tcp   LISTEN 0  4096   0.0.0.0:80    0.0.0.0:*  users:(("docker-proxy",...))
+# tcp   LISTEN 0  4096   0.0.0.0:443   0.0.0.0:*  users:(("docker-proxy",...))
 
 # Check server public IP
 curl -4 ifconfig.me
+# Example output:
+# 203.0.113.10
 ```

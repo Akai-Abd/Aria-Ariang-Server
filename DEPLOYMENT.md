@@ -54,6 +54,16 @@ chmod +x setup.sh check.sh deploy.sh
 ```
 *(If you run `./setup.sh` without flags in a terminal, press **Enter** to pick option `1) Local machine`.)*
 
+Example output:
+```text
+🔧 [1/6] Ensuring directory structure...
+📁 [2/6] Fixing Docker bind-mount targets...
+🔐 [3/6] Configuring Environment & Credentials...
+🗄️ [4/6] Initializing FileBrowser Quantum config...
+🛡️ [5/6] Setting least-privilege directory and file permissions...
+✅ [6/6] Pre-flight initialization complete!
+```
+
 This automatically:
 - Creates folders (`downloads`, `aria2`, `rclone`, `script`, `certs`, `filebrowser-data`) and file bind-mounts (`aria2/upload.log`, `aria2/history.jsonl`, `aria2/backup.log`, `aria2/tracker.log`, `aria2/upload-queue.json`, `cloud-destinations.json`)
 - Copies `.env.example` → `.env` with strong random passwords and matches your `PUID`/`PGID`
@@ -101,6 +111,24 @@ portainer         portainer/portainer-ce:lts                           Up 2 minu
 rclone            rclone/rclone:1.76.1                                 Up 2 minutes (healthy)
 ```
 *(It is normal that `portainer` shows `Up` without `(healthy)` — the distroless image has no `/bin/sh`.)*
+
+Example `bash check.sh` summary *(abbreviated)*:
+```text
+   SERVICE          STATUS                         UPTIME
+   aria2-pro        Up (healthy)                   2m
+   nginx-proxy      Up (healthy)                   2m
+   rclone           Up (healthy)                   2m
+   filebrowser      Up (healthy)                   2m
+   portainer        Up                             2m
+   nexly-dashboard  Up (healthy)                   2m
+
+🌐  WEB ACCESS & NGINX MODE
+   ✓  AriaNg           http://localhost/           (HTTP 200)
+   ✓  Nexly Live       http://localhost/live/      (HTTP 200)
+   ✓  FileBrowser      http://localhost/download/  (HTTP 200)
+   ✓  Portainer        http://localhost/portainer/ (HTTP 200)
+   ✓  Rclone GUI       http://rclone.localhost/    (HTTP 302)
+```
 
 ### Step 5 — Open the apps in your browser
 Use **`http://`** (no certificate warning!):
@@ -183,7 +211,7 @@ grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)
 ### Step 5 — Install Cloudflare Origin CA + enable Authenticated Origin Pulls
 1. In Cloudflare, go to **SSL/TLS → Origin Server → Create Certificate**:
    - Keep **Generate private key and CSR with Cloudflare**
-   - Hostnames: `yourdomain.com`, `*.yourdomain.com`
+   - Hostnames *(example)*: `example.com`, `*.example.com`
    - Validity: 15 years (default)
    - Click **Create**.
 2. Save the **Origin Certificate** to `certs/aria2.pem`:
@@ -200,16 +228,20 @@ grep -E '^(RPC_SECRET|RCLONE_USER|RCLONE_PASS|FB_USER|FB_PASS|DOMAIN|NGINX_CONF)
    ls -l certs/authenticated_origin_pull_ca.pem || \
      curl -fsSL https://developers.cloudflare.com/ssl/static/authenticated_origin_pull_ca.pem -o certs/authenticated_origin_pull_ca.pem
    ```
+   Example output:
+   ```text
+   -rw-r--r-- 1 ubuntu ubuntu 2167 Dec 25 12:00 certs/authenticated_origin_pull_ca.pem
+   ```
 5. In Cloudflare **SSL/TLS → Origin Server**, toggle **Authenticated Origin Pulls** to **ON**.
 
 ### Step 6 — Protect your server with Cloudflare Zero Trust Access
 1. Open **Cloudflare Zero Trust → Access → Applications → Add an application → Self-hosted**.
 2. **Application 1 (Main login protection):**
-   - Add domain `yourdomain.com` (leave path empty)
-   - Add domain `rclone.yourdomain.com` (leave path empty)
-   - Policy: **Allow** → Emails → enter your own email address.
+   - Domain 1 *(example)*: `example.com` (leave path empty)
+   - Domain 2 *(example)*: `rclone.example.com` (leave path empty)
+   - Policy: **Allow** → Emails → enter your own email address (for example, `you@example.com`).
 3. **Application 2 (Allow Aria2 RPC with its token):**
-   - Domain: `yourdomain.com`, Path: `jsonrpc`
+   - Domain *(example)*: `example.com`, Path: `jsonrpc`
    - Policy: **Bypass** → Everyone. *(Aria2 still enforces `RPC_SECRET`.)*
 
 ### Step 7 — Restart Nginx & verify everything
@@ -241,9 +273,9 @@ docker compose -f docker-compose.yml ps
 
 If you want to connect directly to your domain (no Cloudflare proxy):
 
-1. Run **Step 2** from Part B, clone the repo, and run:
+1. Run **Step 2** from Part B, clone the repo, and run *(replace `example.com` with your domain)*:
    ```bash
-   ./setup.sh --direct --domain yourdomain.com
+   ./setup.sh --direct --domain example.com
    ```
    This renders git-ignored `aria2-nginx.active.conf` with Cloudflare mTLS commented out and generates a SAN self-signed cert in `certs/`.
 2. **Turn on HTTP Basic Auth** so your server is password-protected (required on a public IP):
@@ -283,8 +315,13 @@ If you want to connect directly to your domain (no Cloudflare proxy):
 4. Start/restart and verify:
    ```bash
    docker compose -f docker-compose.yml up -d --remove-orphans
-   docker compose -f docker-compose.yml restart nginx-proxy
+   docker exec nginx-proxy nginx -t && docker exec nginx-proxy nginx -s reload
    ./check.sh
+   ```
+   Example `nginx -t` output:
+   ```text
+   nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+   nginx: configuration file /etc/nginx/nginx.conf test is successful
    ```
 
 ---
@@ -297,12 +334,24 @@ Cloud providers (Google Drive, OneDrive, etc.) need a browser to log in, so auth
 ```bash
 # 1. On your local machine (with browser access):
 rclone config
+# Follow the prompts (example for Google Drive):
+#   n (New remote) -> name: gdrive -> Storage: drive -> scope: 1 -> auto config: y
+
+# Verify your remote was saved:
+rclone listremotes
+# Example output:
+# gdrive:
 
 # 2. Either paste the block from ~/.config/rclone/rclone.conf into:
 #    Nexly Live (/live/) → Cloud drawer → rclone.conf tab
 #    OR copy directly via scp (example IP: 203.0.113.10):
 scp ~/.config/rclone/rclone.conf ubuntu@203.0.113.10:~/Aria-Ariang-Server/rclone/
 ssh ubuntu@203.0.113.10 "chmod 600 ~/Aria-Ariang-Server/rclone/rclone.conf && cd ~/Aria-Ariang-Server && docker compose -f docker-compose.yml restart rclone dashboard"
+
+# 3. Verify the container sees your remote (note --config flag because HOME=/tmp):
+docker exec rclone rclone listremotes --config="/config/rclone/rclone.conf"
+# Example output:
+# gdrive:
 ```
 
 Then add and enable destinations in the **Nexly Live Cloud drawer** (or edit `cloud-destinations.json` directly). Example `cloud-destinations.json`:
@@ -425,10 +474,15 @@ docker compose -f docker-compose.yml ps
 
 # View logs for one service (examples: nginx-proxy, aria2-pro, rclone, dashboard, filebrowser, portainer)
 docker compose -f docker-compose.yml logs -f --tail=50 nginx-proxy
+# Press Ctrl+C to stop following logs.
+
+# Get Portainer first-time setup token
 docker compose -f docker-compose.yml logs portainer | grep setup_token
+# Example output: portainer  | ... setup_token=EXAMPLE_TOKEN_VALUE_NOT_REAL
 
 # Restart a single service after changing its config
 docker compose -f docker-compose.yml restart nginx-proxy
+# Example output: [+] Restarting 1/1  ✔ Container nginx-proxy  Started
 
 # Restart everything
 docker compose -f docker-compose.yml restart
@@ -436,8 +490,9 @@ docker compose -f docker-compose.yml restart
 # Update to latest images
 docker compose -f docker-compose.yml pull && docker compose -f docker-compose.yml up -d --remove-orphans
 
-# Stop everything
+# Stop everything (keeps data & volumes)
 docker compose -f docker-compose.yml down
+# Example output: [+] Running 7/7  ✔ Network aria2-net  Removed
 ```
 
 ---

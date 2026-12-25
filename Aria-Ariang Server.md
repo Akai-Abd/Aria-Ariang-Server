@@ -796,9 +796,13 @@ cd ~/Aria-Ariang-Server && ./check.sh
 
 # Validate & reload Nginx config
 docker exec nginx-proxy nginx -t && docker exec nginx-proxy nginx -s reload
+# Example output:
+# nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+# nginx: configuration file /etc/nginx/nginx.conf test is successful
+# signal process started
 
-# View logs
-docker compose logs -f nexly-dashboard
+# View logs (Compose service name is `dashboard`, container name is `nexly-dashboard`)
+docker compose -f docker-compose.yml logs -f dashboard
 tail -n 50 ~/Aria-Ariang-Server/aria2/upload.log
 
 # Manual tracker update / config backup
@@ -823,7 +827,8 @@ docker image prune -f
 ### Fresh VPS Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | bash
+# Replace example.com with your domain
+curl -fsSL https://raw.githubusercontent.com/Akai-Abd/Aria-Ariang-Server/main/deploy.sh | DOMAIN=example.com bash
 ```
 
 ### Updating Production on Oracle Cloud
